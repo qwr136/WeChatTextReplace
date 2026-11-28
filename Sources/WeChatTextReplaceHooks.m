@@ -376,17 +376,34 @@ BOOL wechattextreplace_installHooks(void) {
     if (classes == NULL) {
         return NO;
     }
-    int classCount = objc_getClassList(classes, capacity);
-    if (classCount > capacity) {
-        Class *expanded = (Class *)realloc(classes, (size_t)classCount * sizeof(Class));
-        if (expanded != NULL) {
-            classes = expanded;
-            capacity = classCount;
-            classCount = objc_getClassList(classes, capacity);
-        } else {
-            classCount = capacity;
+
+    int classCount = 0;
+    BOOL classListStable = NO;
+    for (NSUInteger attempt = 0; attempt < 4; attempt += 1) {
+        classCount = objc_getClassList(classes, capacity);
+        if (classCount < 0) {
+            free(classes);
+            return NO;
         }
+        if (classCount <= capacity) {
+            classListStable = YES;
+            break;
+        }
+
+        int requiredCapacity = classCount;
+        Class *expanded = (Class *)realloc(classes, (size_t)requiredCapacity * sizeof(Class));
+        if (expanded == NULL) {
+            free(classes);
+            return NO;
+        }
+        classes = expanded;
+        capacity = requiredCapacity;
     }
+    if (!classListStable || classCount > capacity) {
+        free(classes);
+        return NO;
+    }
+
     for (int index = 0; index < classCount; index += 1) {
         Class cls = classes[index];
         if (cls != UILabel.class && wechattextreplace_isLabelSubclass(cls)) {

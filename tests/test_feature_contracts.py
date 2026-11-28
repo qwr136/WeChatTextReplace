@@ -62,6 +62,8 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('IMP originalImplementation = method_getImplementation(drawMethod)', source)
         self.assertIn('wechattextreplace_drawLabelWithOriginal(label, @selector(drawTextInRect:), rect', source)
         self.assertIn('objc_getClassList(classes, capacity)', source)
+        self.assertIn('BOOL classListStable = NO', source)
+        self.assertIn('if (!classListStable || classCount > capacity)', source)
         self.assertIn('wechattextreplace_isLabelSubclass(cls)', source)
 
     def test_plugin_manager_opens_namespaced_editor_controller(self):
@@ -79,6 +81,8 @@ class DisplayOnlyContracts(unittest.TestCase):
     def test_label_subclass_draw_overrides_are_hooked_when_abi_matches(self):
         source = HOOKS.read_text(encoding='utf-8')
         self.assertIn('objc_getClassList(classes, capacity)', source)
+        self.assertIn('BOOL classListStable = NO', source)
+        self.assertIn('if (!classListStable || classCount > capacity)', source)
         self.assertIn('wechattextreplace_isLabelSubclass(cls)', source)
         self.assertIn('wechattextreplace_installDrawHookForClass(UILabel.class, YES)', source)
         self.assertIn('IMP originalImplementation = method_getImplementation(drawMethod)', source)
