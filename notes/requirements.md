@@ -24,7 +24,8 @@
 - 为覆盖可能绕过UILabel基类实现的消息气泡子类，启动时枚举已加载UILabel子类，只有直接覆盖drawTextInRect且完整ABI匹配时为该类单独生成imp_implementationWithBlock原IMP转发；不猜私有类。它可能覆盖UILabel子类气泡，但截图尚不能证明会话气泡属于该路径，非UILabel/TextView/CoreText/Web/自绘仍未覆盖。
 - 双击仍适用于窗口任意区域并同时识别现有手势；输入/按钮上的旧动作可能并发，系统键盘独立window不保证触发。
 - 本地源码23/23、生产和测试源arm64 iOS对象编译通过；Actions run `46159838807` 对提交 `fcdf66cc89b658880bd66387f3951ff85ffe6a30` 成功：规则18项、管理器注册3项、缺管理器安全退出1项，dylib编译签名验库上传全通过。产物 `/var/minis/attachments/WeChatTextReplace-0.3-dual-wechat-quickadd-switch.dylib` 127792B SHA256 `c3cf9f5ed69cf841dcef62cd62b1eadea9d21900a9a5365090e7d54a4296091f` UUID `243c30fd-6e7d-34b1-b27a-1773f2eb8b55`。
-- Actions成功≠真机验收；官方/多开实机的管理器列表、开关、双击冲突、气泡覆盖和发送数据差分未测。不得宣称会话气泡已在用户手机修好。
+- UILabel 子类 Hook 扩展提交 `69e59b497e5f6a41b692d490728bbe0cba2f1af6`，Actions run `46163896801` success；对象列表扫描加入容量稳定重试，窗口激活/新页面出现时再次扫描较晚加载的子类。候选 dylib `WeChatTextReplace-0.4-dual-wechat-late-label-rescan.dylib`，128560B，SHA-256 `20ccd1296b88a0c8da4f5742e31f0e0ac913bc037ba8fae731066df916716b42`，UUID `3d146e42-bef2-33c5-b59d-65fed71150ff`。这仍不能保证非UILabel气泡路径。
+- 官方/多开真机气泡显示、版本与开关交互、双击冲突、发送差分均未设备验收。
 
 ## 0.3 三项修复实际构建交付（重新确认）
 - 源码提交 `fcdf66cc89b658880bd66387f3951ff85ffe6a30`，Actions run `46159838807` success。源码23/23；原生规则18、WCPluginsMgr注册3、缺管理器安全跳过1通过；arm64编译、签名、离线验库与artifact上传通过。
