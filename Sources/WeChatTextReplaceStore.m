@@ -1,0 +1,93 @@
+#import "WeChatTextReplaceStore.h"
+#import <dispatch/dispatch.h>
+
+static NSString * const wechattextreplace_rulesDefaultsKey = @"com.minis.wechattextreplace.rules";
+static NSUInteger const wechattextreplace_maximumRuleCount = 100;
+static NSUInteger const wechattextreplace_maximumTermLength = 256;
+
+@interface WeChatTextReplaceStore ()
+@property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *wechattextreplace_cachedRules;
+@end
+
+@implementation WeChatTextReplaceStore
+
++ (instancetype)wechattextreplace_sharedStore {
+    static WeChatTextReplaceStore *store;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        store = [[self alloc] init];
+    });
+    return store;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) {
+        [self wechattextreplace_loadRules];
+    }
+    return self;
+}
+
+- (NSArray<NSDictionary<NSString *, NSString *> *> *)wechattextreplace_rules {
+    @synchronized (self) {
+        return [self.wechattextreplace_cachedRules copy] ?: @[];
+    }
+}
+
+- (BOOL)wechattextreplace_saveRules:(NSArray<NSDictionary<NSString *, NSString *> *> *)rules {
+    if (![rules isKindOfClass:NSArray.class] || rules.count > wechattextreplace_maximumRuleCount) {
+        return NO;
+    }
+
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *normalized = [NSMutableArray array];
+    NSMutableSet<NSString *> *sources = [NSMutableSet set];
+    for (id candidate in rules) {
+        if (![candidate isKindOfClass:NSDictionary.class]) {
+            return NO;
+        }
+        id source = candidate[@"source"];
+        id replacement = candidate[@"replacement"];
+        if (![source isKindOfClass:NSString.class] || ![replacement isKindOfClass:NSString.class] ||
+            [source length] == 0 || [source length] > wechattextreplace_maximumTermLength ||
+            [replacement length] > wechattextreplace_maximumTermLength || [sources containsObject:source]) {
+            return NO;
+        }
+        [sources addObject:source];
+        [normalized addObject:@{@"source": [source copy], @"replacement": [replacement copy]}];
+    }
+
+    NSArray<NSDictionary<NSString *, NSString *> *> *snapshot = [normalized copy];
+    @synchronized (self) {
+        self.wechattextreplace_cachedRules = snapshot;
+        [[NSUserDefaults standardUserDefaults] setObject:snapshot forKey:wechattextreplace_rulesDefaultsKey];
+    }
+    return YES;
+}
+
+- (void)wechattextreplace_loadRules {
+    id stored = [[NSUserDefaults standardUserDefaults] objectForKey:wechattextreplace_rulesDefaultsKey];
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *valid = [NSMutableArray array];
+    NSMutableSet<NSString *> *sources = [NSMutableSet set];
+    if ([stored isKindOfClass:NSArray.class]) {
+        for (id candidate in stored) {
+            if (valid.count >= wechattextreplace_maximumRuleCount) {
+                break;
+            }
+            if (![candidate isKindOfClass:NSDictionary.class]) {
+                continue;
+            }
+            id source = candidate[@"source"];
+            id replacement = candidate[@"replacement"];
+            if (![source isKindOfClass:NSString.class] || ![replacement isKindOfClass:NSString.class] ||
+                [source length] == 0 || [source length] > wechattextreplace_maximumTermLength ||
+                [replacement length] > wechattextreplace_maximumTermLength || [sources containsObject:source]) {
+                continue;
+            }
+            [sources addObject:source];
+            [valid addObject:@{@"source": [source copy], @"replacement": [replacement copy]}];
+        }
+    }
+    self.wechattextreplace_cachedRules = [valid copy];
+}
+
+@end

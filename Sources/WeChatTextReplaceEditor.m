@@ -1,0 +1,159 @@
+#import "WeChatTextReplaceEditor.h"
+
+static NSString * const wechattextreplace_ruleCellIdentifier = @"WeChatTextReplaceRuleCell";
+
+@implementation UIViewController (WeChatTextReplaceSettings)
+
+- (void)wechattextreplace_openRuleEditor:(id)sender {
+    (void)sender;
+    if (self.presentedViewController != nil) {
+        return;
+    }
+    WeChatTextReplaceEditorController *editor = [[WeChatTextReplaceEditorController alloc]
+                                                 initWithStyle:UITableViewStyleInsetGrouped];
+    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:editor];
+    wechattextreplace_markInternalView(navigation.view);
+    [self presentViewController:navigation animated:YES completion:nil];
+}
+
+@end
+
+@implementation WeChatTextReplaceEditorController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.title = @"文字替换";
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 56.0;
+    self.tableView.tableFooterView = [[UIView alloc] initWithFrame:CGRectZero];
+    [self.navigationItem setRightBarButtonItem:[[UIBarButtonItem alloc]
+                                                 initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
+                                                 target:self
+                                                 action:@selector(wechattextreplace_addRule:)]];
+    wechattextreplace_markInternalView(self.view);
+}
+
+- (NSArray<NSDictionary<NSString *, NSString *> *> *)wechattextreplace_rules {
+    return [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_rules];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    (void)tableView;
+    (void)section;
+    return (NSInteger)self.wechattextreplace_rules.count + 1;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:wechattextreplace_ruleCellIdentifier];
+    if (cell == nil) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle
+                                     reuseIdentifier:wechattextreplace_ruleCellIdentifier];
+    }
+    NSArray<NSDictionary<NSString *, NSString *> *> *rules = self.wechattextreplace_rules;
+    if ((NSUInteger)indexPath.row < rules.count) {
+        NSDictionary<NSString *, NSString *> *rule = rules[(NSUInteger)indexPath.row];
+        cell.textLabel.text = rule[@"source"];
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"替换为：%@", rule[@"replacement"]];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.textLabel.textColor = UIColor.labelColor;
+        cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    } else {
+        cell.textLabel.text = @"添加词句规则";
+        cell.detailTextLabel.text = @"仅改变本机显示，不修改发送内容";
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.textLabel.textColor = self.view.tintColor;
+        cell.detailTextLabel.textColor = UIColor.secondaryLabelColor;
+    }
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    NSUInteger index = (NSUInteger)indexPath.row;
+    if (index >= self.wechattextreplace_rules.count) {
+        [self wechattextreplace_editRuleAtIndex:NSNotFound];
+    } else {
+        [self wechattextreplace_editRuleAtIndex:index];
+    }
+}
+
+- (BOOL)tableView:(UITableView *)tableView canEditRowAtIndexPath:(NSIndexPath *)indexPath {
+    (void)tableView;
+    return (NSUInteger)indexPath.row < self.wechattextreplace_rules.count;
+}
+
+- (void)tableView:(UITableView *)tableView commitEditingStyle:(UITableViewCellEditingStyle)editingStyle
+forRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (editingStyle != UITableViewCellEditingStyleDelete) {
+        return;
+    }
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *rules = [self.wechattextreplace_rules mutableCopy];
+    NSUInteger index = (NSUInteger)indexPath.row;
+    if (index >= rules.count) {
+        return;
+    }
+    [rules removeObjectAtIndex:index];
+    if ([[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_saveRules:rules]) {
+        [tableView deleteRowsAtIndexPaths:@[indexPath] withRowAnimation:UITableViewRowAnimationAutomatic];
+        wechattextreplace_refreshVisibleLabels();
+    }
+}
+
+- (void)wechattextreplace_addRule:(id)sender {
+    (void)sender;
+    [self wechattextreplace_editRuleAtIndex:NSNotFound];
+}
+
+- (void)wechattextreplace_editRuleAtIndex:(NSUInteger)index {
+    NSArray<NSDictionary<NSString *, NSString *> *> *rules = self.wechattextreplace_rules;
+    BOOL isEditing = index != NSNotFound && index < rules.count;
+    NSDictionary<NSString *, NSString *> *existing = isEditing ? rules[index] : nil;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:(isEditing ? @"编辑词句" : @"添加词句")
+                                                                   message:@"匹配按原文大小写；同处多条命中时优先较长原词。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"原词";
+        field.text = existing[@"source"];
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"替换词（可留空删除命中词）";
+        field.text = existing[@"replacement"];
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+
+    __weak WeChatTextReplaceEditorController *weakSelf = self;
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        UIAlertController *strongAlert = weakAlert;
+        if (strongAlert == nil) {
+            return;
+        }
+        NSString *source = strongAlert.textFields.firstObject.text ?: @"";
+        NSString *replacement = strongAlert.textFields.lastObject.text ?: @"";
+        if (source.length == 0) {
+            strongAlert.message = @"原词不能为空。";
+            return;
+        }
+        NSMutableArray<NSDictionary<NSString *, NSString *> *> *updated = [rules mutableCopy];
+        NSDictionary<NSString *, NSString *> *newRule = @{@"source": source, @"replacement": replacement};
+        if (isEditing) {
+            updated[index] = newRule;
+        } else {
+            [updated addObject:newRule];
+        }
+        if (![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_saveRules:updated]) {
+            strongAlert.message = @"源词不能重复；最多100条，每项最多256个字符。";
+            return;
+        }
+        [weakSelf.tableView reloadData];
+        wechattextreplace_refreshVisibleLabels();
+    }]];
+    wechattextreplace_markInternalView(alert.view);
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+@end
