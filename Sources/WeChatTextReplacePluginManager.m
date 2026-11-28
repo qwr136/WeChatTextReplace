@@ -25,6 +25,9 @@ static BOOL wechattextreplace_managerMethodMatches(Method method,
     BOOL matches = actualReturnType != NULL && strcmp(actualReturnType, returnType) == 0;
     free(actualReturnType);
     for (unsigned int index = 0; matches && index < argumentCount; index += 1) {
+        if (argumentTypes[index] == NULL) {
+            continue;
+        }
         char *actualArgumentType = method_copyArgumentType(method, index);
         matches = actualArgumentType != NULL && strcmp(actualArgumentType, argumentTypes[index]) == 0;
         free(actualArgumentType);
@@ -59,8 +62,8 @@ static NSInteger wechattextreplace_attemptPluginManagerRegistration(void) {
     SEL registerSelector = NSSelectorFromString(@"registerControllerWithTitle:version:controller:");
     Method sharedMethod = class_getClassMethod(managerClass, sharedSelector);
     Method registerMethod = class_getInstanceMethod(managerClass, registerSelector);
-    const char *sharedArguments[] = {@encode(Class), @encode(SEL)};
-    const char *registerArguments[] = {@encode(id), @encode(SEL), @encode(id), @encode(id), @encode(id)};
+    const char *sharedArguments[] = {NULL, @encode(SEL)};
+    const char *registerArguments[] = {NULL, @encode(SEL), @encode(id), @encode(id), @encode(id)};
     if (!wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2) ||
         !wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)) {
         return -1;

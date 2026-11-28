@@ -1,6 +1,25 @@
 #import <Foundation/Foundation.h>
 #import <dispatch/dispatch.h>
+#import <objc/runtime.h>
+#include <stdlib.h>
+#include <string.h>
 #import "../Sources/WeChatTextReplacePluginManager.h"
+
+static BOOL wechattextreplace_testMethodMatches(Method method, const char *returnType,
+                                                  const char * const *argumentTypes,
+                                                  unsigned int argumentCount) {
+    if (method == NULL || method_getNumberOfArguments(method) != argumentCount) return NO;
+    char *actualReturn = method_copyReturnType(method);
+    BOOL matches = actualReturn != NULL && strcmp(actualReturn, returnType) == 0;
+    free(actualReturn);
+    for (unsigned int index = 0; matches && index < argumentCount; index += 1) {
+        if (argumentTypes[index] == NULL) continue;
+        char *actualArgument = method_copyArgumentType(method, index);
+        matches = actualArgument != NULL && strcmp(actualArgument, argumentTypes[index]) == 0;
+        free(actualArgument);
+    }
+    return matches;
+}
 
 @interface WCPluginsMgr : NSObject
 + (instancetype)sharedInstance;
@@ -40,8 +59,22 @@ static NSString *wechattextreplace_testController;
 
 int main(void) {
     @autoreleasepool {
+        const char *sharedArguments[] = {NULL, @encode(SEL)};
+        const char *registerArguments[] = {NULL, @encode(SEL), @encode(id), @encode(id), @encode(id)};
+        if (!wechattextreplace_testMethodMatches(class_getClassMethod(WCPluginsMgr.class, @selector(sharedInstance)),
+                                                     @encode(id), sharedArguments, 2)) {
+            fputs("FAIL: sharedInstance ABI mismatch\\n", stderr);
+            return 1;
+        }
+        if (!wechattextreplace_testMethodMatches(class_getInstanceMethod(WCPluginsMgr.class,
+                                                      @selector(registerControllerWithTitle:version:controller:)),
+                                                     @encode(void), registerArguments, 5)) {
+            fputs("FAIL: registerController ABI mismatch\\n", stderr);
+            return 1;
+        }
         if (!wechattextreplace_registerPluginControllerNow()) {
-            fputs("FAIL: manager registration returned false\n", stderr);
+            fprintf(stderr, "registration failed: manager=%p editor=%p\\n",
+                    NSClassFromString(@"WCPluginsMgr"), NSClassFromString(@"WeChatTextReplaceEditorController"));
             return 1;
         }
         if (![wechattextreplace_testTitle isEqualToString:@"微信文字替换"] ||

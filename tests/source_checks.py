@@ -113,7 +113,8 @@ def check_plugin_manager_registration(project, name):
             'wechattextreplace_version = @"0.1"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
-            'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code,
+            'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
+            'if (argumentTypes[index] == NULL)' in code,
             'plugin-manager selectors are missing exact runtime ABI checks')
     require('registerSwitchWithTitle:' not in code,
             'text replacement must register its configuration controller, not only a switch')
