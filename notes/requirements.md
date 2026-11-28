@@ -18,3 +18,10 @@
 - 产物`WeChatTextReplace-0.2-dual-wechat-doubletap.dylib`，125408B，SHA256 `673368a42baef2064b9e6ed86482a9452982a6b1da41af735e172bd911aabf5a`，UUID `0c0d3075-1a39-3912-8ebe-46a487c2c75b`。
 - UIWindow内全区域手势不取消原触摸、与所有原手势同时识别；双击按钮/输入/聊天气泡时可能原操作与添加框并发。系统键盘等独立窗口不保证覆盖。没有写聊天DB，规则留在插件私有NSUserDefaults。UILabel显示hook不保证覆盖自绘/CoreText/Web。
 - Actions成功不等于真机验收；官方/多开双目标实际加载、手势冲突、历史显示和发送差分均待手机验收。
+
+## 0.3 三项修复候选已 Actions 构建
+- 2026-11-28用户要求：插件列表版本更新、会话内历史消息改本机显示、规则页＋旁添加双击弹窗开关。版本常量/tweak.json 更新为0.3；Store新增独立quick-add-enabled持久偏好，默认开，仅门控双击 recognizer，既有规则显示不受开关影响；规则存储键保留。
+- 为覆盖可能绕过UILabel基类实现的消息气泡子类，启动时枚举已加载UILabel子类，只有直接覆盖drawTextInRect且完整ABI匹配时为该类单独生成imp_implementationWithBlock原IMP转发；不猜私有类。它可能覆盖UILabel子类气泡，但截图尚不能证明会话气泡属于该路径，非UILabel/TextView/CoreText/Web/自绘仍未覆盖。
+- 双击仍适用于窗口任意区域并同时识别现有手势；输入/按钮上的旧动作可能并发，系统键盘独立window不保证触发。
+- 本地源码23/23、生产和测试源arm64 iOS对象编译通过；Actions run `46159838807` 对提交 `fcdf66cc89b658880bd66387f3951ff85ffe6a30` 成功：规则18项、管理器注册3项、缺管理器安全退出1项，dylib编译签名验库上传全通过。产物 `/var/minis/attachments/WeChatTextReplace-0.3-dual-wechat-quickadd-switch.dylib` 127792B SHA256 `c3cf9f5ed69cf841dcef62cd62b1eadea9d21900a9a5365090e7d54a4296091f` UUID `243c30fd-6e7d-34b1-b27a-1773f2eb8b55`。
+- Actions成功≠真机验收；官方/多开实机的管理器列表、开关、双击冲突、气泡覆盖和发送数据差分未测。不得宣称会话气泡已在用户手机修好。
