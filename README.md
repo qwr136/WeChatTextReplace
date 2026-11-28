@@ -1,9 +1,6 @@
 # WeChatTextReplace · TrollFools
 
-当前双版本兼容修复尚未构建：同一个 dylib 将同时允许官方版 `com.tencent.xin` 与多开版 `com.tencent.wx`，并分别由 TrollFools 注入。插件管理器入口采用 `WCPluginsMgr` 控制器注册协议；管理器缺失或 ABI 不符时安全跳过。
-
-此前已构建的 `com.tencent.wx` 单版本包不放行官方 Bundle；这次会重新构建双版本包，不要继续把旧包用于官方微信。
-
+双版本 dylib 已构建：官方微信 `com.tencent.xin` 与多开版 `com.tencent.wx` 均在精确白名单内；TrollFools 需分别注入到两个 App。通过 `WCPluginsMgr` 注册“微信文字替换 / 0.1 / WeChatTextReplaceEditorController”到「微信 → 我 → 插件」统一列表。
 显示替换仅挂在 UIKit `UILabel -drawTextInRect:`，渲染时临时替换并恢复文字；消息输入控件和发送接口不处理。普通 UILabel 以及使用 UILabel 绘制的按钮标题可能命中；微信自绘、CoreText、Web 内容、自定义控件和其他绕过路径不保证覆盖，因此不称“全微信文字已覆盖”。替换长度变化可能影响当前 UILabel 的截断和布局；实际运行效果、发送内容差分、设置页入口均未真机验证。
 
 规则为固定字面词句、区分大小写、单次不级联；同位置冲突时较长原词优先，等长按规则顺序；替换词可留空以删除命中词。
