@@ -15,9 +15,9 @@ class DisplayOnlyContracts(unittest.TestCase):
         source = HOOKS.read_text(encoding='utf-8')
         manager = (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8')
         self.assertIn('@selector(drawTextInRect:)', source)
-        self.assertIn('@selector(viewDidAppear:)', source)
-        self.assertIn('wechattextreplace_scanLoadedLabelSubclasses(NO)', source)
-        self.assertIn('wechattextreplace_originalViewDidAppear', source)
+        self.assertNotIn('@selector(viewDidAppear:)', source)
+        self.assertNotIn('objc_getClassList', source)
+        self.assertNotIn('wechattextreplace_originalViewDidAppear', source)
         self.assertNotIn('rightBarButtonItems', source)
         self.assertNotIn('CMessageMgr', source)
         self.assertNotIn('sendMessage', source)
@@ -51,8 +51,8 @@ class DisplayOnlyContracts(unittest.TestCase):
 
     def test_draw_replacement_is_temporary_and_restored(self):
         source = HOOKS.read_text(encoding='utf-8')
-        start = source.index('static void wechattextreplace_drawLabelWithOriginal(')
-        end = source.index('static void wechattextreplace_viewDidAppear(', start)
+        start = source.index('static void wechattextreplace_drawTextInRect(')
+        end = source.index('static char wechattextreplace_doubleTapDelegateKey', start)
         draw_hook = source[start:end]
         self.assertIn('wechattextreplace_isInternalView(label)', draw_hook)
         self.assertIn('[NSThread isMainThread]', draw_hook)
@@ -60,13 +60,10 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('@finally {', draw_hook)
         self.assertIn('label.attributedText = originalAttributed;', draw_hook)
         self.assertIn('label.text = originalText;', draw_hook)
-        self.assertIn('imp_implementationWithBlock(^(__unsafe_unretained UILabel *label, CGRect rect)', source)
-        self.assertIn('IMP originalImplementation = method_getImplementation(drawMethod)', source)
-        self.assertIn('wechattextreplace_drawLabelWithOriginal(label, @selector(drawTextInRect:), rect', source)
-        self.assertIn('objc_getClassList(classes, capacity)', source)
-        self.assertIn('BOOL classListStable = NO', source)
-        self.assertIn('if (!classListStable || classCount > capacity)', source)
-        self.assertIn('wechattextreplace_isLabelSubclass(cls)', source)
+        self.assertIn('wechattextreplace_originalDrawTextInRect', draw_hook)
+        self.assertIn('method_setImplementation(drawMethod, (IMP)wechattextreplace_drawTextInRect)', source)
+        self.assertNotIn('imp_implementationWithBlock', source)
+        self.assertNotIn('objc_getClassList', source)
 
     def test_plugin_manager_opens_namespaced_editor_controller(self):
         manager = (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8')
@@ -80,17 +77,12 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('@implementation WeChatTextReplaceEditorController', editor)
         self.assertIn('wechattextreplace_markInternalView(alert.view)', editor)
 
-    def test_label_subclass_draw_overrides_are_hooked_when_abi_matches(self):
+    def test_no_chat_bubble_subclass_scan_or_private_render_hook_remains(self):
         source = HOOKS.read_text(encoding='utf-8')
-        self.assertIn('objc_getClassList(classes, capacity)', source)
-        self.assertIn('BOOL classListStable = NO', source)
-        self.assertIn('if (!classListStable || classCount > capacity)', source)
-        self.assertIn('wechattextreplace_isLabelSubclass(cls)', source)
-        self.assertIn('wechattextreplace_installDrawHookForClass(UILabel.class, YES)', source)
-        self.assertIn('IMP originalImplementation = method_getImplementation(drawMethod)', source)
-        self.assertIn('imp_implementationWithBlock(^(__unsafe_unretained UILabel *label, CGRect rect)', source)
-        self.assertIn('wechattextreplace_drawLabelWithOriginal(label, @selector(drawTextInRect:), rect', source)
-        self.assertIn('wechattextreplace_hookedLabelClasses', source)
+        self.assertNotIn('objc_getClassList', source)
+        self.assertNotIn('imp_implementationWithBlock', source)
+        self.assertNotIn('wechattextreplace_scanLoadedLabelSubclasses', source)
+        self.assertNotIn('viewDidAppear:', source)
 
     def test_popup_switch_only_gates_quick_add_and_is_persistent(self):
         editor = EDITOR.read_text(encoding='utf-8')
@@ -106,13 +98,13 @@ class DisplayOnlyContracts(unittest.TestCase):
         start = hooks.index('- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:')
         end = hooks.index('- (void)wechattextreplace_handleDoubleTap:', start)
         self.assertIn('wechattextreplace_quickAddEnabled', hooks[start:end])
-        draw_start = hooks.index('static void wechattextreplace_drawLabelWithOriginal(')
-        draw_end = hooks.index('static void wechattextreplace_viewDidAppear(', draw_start)
+        draw_start = hooks.index('static void wechattextreplace_drawTextInRect(')
+        draw_end = hooks.index('static char wechattextreplace_doubleTapDelegateKey', draw_start)
         self.assertNotIn('wechattextreplace_quickAddEnabled', hooks[draw_start:draw_end])
         self.assertIn('rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:quickAddControl]', editor)
         self.assertIn('initWithArrangedSubviews:@[addRuleButton, quickAddLabel, quickAddSwitch]', editor)
         self.assertIn('setImage:[UIImage systemImageNamed:@"plus"]', editor)
-        self.assertIn('wechattextreplace_version = @"0.4"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.5"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -142,7 +134,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.4')
+        self.assertEqual(manifest['version'], '0.5')
 
 
 if __name__ == '__main__':

@@ -34,3 +34,10 @@
 - UILabel基类及启动时已注册的UILabel子类自定义drawTextInRect（ABI匹配）分别以imp_implementationWithBlock包装、保存并调用各自原IMP，支持super转发；运行时类列表扩容已改成有限重扫，容量未稳定则fail-safe退出扫描。
 - 双击覆盖应用窗口hit-test树内触点，系统键盘另window不保证；按钮/输入/消息气泡会与原手势并发。气泡只有在UILabel/其ABI匹配子类drawTextInRect路径时有机会替换；微信8.0.72实际会话气泡调用链无IPA/Trace证据，当前仍未保证“已彻底修好”。其他UITextView/CoreText/Web/自绘路径不覆盖。
 - 真机未验官方/多开版本号刷新、开关持久化、双击并发、会话气泡显示/发送数据库差分。独立审查发现的类枚举竞态已修复；Actions对修复后版本通过。
+
+
+## 0.5 用户要求回退聊天气泡专用代码
+- 2026-11-29 00:30用户要求“把0.3/0.4修改的聊天气泡代码删掉，其他保留”。本候选只撤销子类专属 IMP Hook、objc_getClassList扫描及viewDidAppear/window活跃延迟重扫；基础 UILabel `drawTextInRect:` 列表预览显示替换保留。
+- 规则页、双击快捷添加、双击开关、双 Bundle allowlist 与 WCPluginsMgr 注册均保留；插件管理器展示版本升到0.5以区分旧包。
+- 从未实现聊天数据库写入；当前及历史版本规则逻辑只是本机视图临时显示替换、不改发送。回退后会话气泡原文预期仍在，因为用户明确要求删掉气泡扩展。
+- 当前源码测试23项待跑、arm64编译/Actions/真机仍待验证。

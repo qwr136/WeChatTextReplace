@@ -7,13 +7,9 @@
 #import <stdlib.h>
 #import <string.h>
 
-static NSMutableSet<NSString *> *wechattextreplace_hookedLabelClasses;
-static IMP wechattextreplace_originalViewDidAppear = NULL;
-static int wechattextreplace_lastScannedLabelClassCount = 0;
-static dispatch_once_t wechattextreplace_labelScanObserverOnce;
+static IMP wechattextreplace_originalDrawTextInRect = NULL;
 static char wechattextreplace_internalViewKey;
 static char wechattextreplace_drawingKey;
-static BOOL wechattextreplace_scanLoadedLabelSubclasses(BOOL force);
 
 void wechattextreplace_markInternalView(UIView *view) {
     if (view != nil) {
@@ -64,9 +60,8 @@ static BOOL wechattextreplace_methodHasSignature(Method method, const char *retu
     return matches;
 }
 
-static void wechattextreplace_drawLabelWithOriginal(UILabel *label, SEL selector, CGRect rect,
-                                                    IMP originalImplementation) {
-    void (*original)(UILabel *, SEL, CGRect) = (void (*)(UILabel *, SEL, CGRect))originalImplementation;
+static void wechattextreplace_drawTextInRect(UILabel *label, SEL selector, CGRect rect) {
+    void (*original)(UILabel *, SEL, CGRect) = (void (*)(UILabel *, SEL, CGRect))wechattextreplace_originalDrawTextInRect;
     if (original == NULL) {
         return;
     }
@@ -120,18 +115,6 @@ static void wechattextreplace_drawLabelWithOriginal(UILabel *label, SEL selector
             label.text = originalText;
         }
         objc_setAssociatedObject(label, &wechattextreplace_drawingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-}
-
-static void wechattextreplace_viewDidAppear(UIViewController *controller, SEL selector, BOOL animated) {
-    void (*original)(UIViewController *, SEL, BOOL) =
-        (void (*)(UIViewController *, SEL, BOOL))wechattextreplace_originalViewDidAppear;
-    if (original == NULL) {
-        return;
-    }
-    original(controller, selector, animated);
-    if ([NSThread isMainThread]) {
-        (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
     }
 }
 
@@ -317,166 +300,32 @@ void wechattextreplace_refreshVisibleLabels(void) {
     }
 }
 
-static BOOL wechattextreplace_isLabelSubclass(Class candidate) {
-    for (Class current = candidate; current != Nil; current = class_getSuperclass(current)) {
-        if (current == UILabel.class) {
-            return YES;
-        }
+BOOL wechattextreplace_installHooks(void) {
+    static BOOL installed = NO;
+    if (installed) {
+        return YES;
     }
-    return NO;
-}
 
-static BOOL wechattextreplace_installDrawHookForClass(Class cls, BOOL required) {
     Method drawMethod = NULL;
-    if (!wechattextreplace_methodIsDirectlyDeclared(cls, @selector(drawTextInRect:), &drawMethod)) {
-        return !required;
+    if (!wechattextreplace_methodIsDirectlyDeclared(UILabel.class, @selector(drawTextInRect:), &drawMethod)) {
+        return NO;
     }
 
     const char *drawArguments[] = {@encode(id), @encode(SEL), @encode(CGRect)};
     if (!wechattextreplace_methodHasSignature(drawMethod, @encode(void), drawArguments, 3)) {
-        return !required;
-    }
-
-    NSString *className = NSStringFromClass(cls);
-    if (className.length == 0) {
-        return !required;
-    }
-    if (wechattextreplace_hookedLabelClasses == nil) {
-        wechattextreplace_hookedLabelClasses = [NSMutableSet set];
-    }
-
-    @synchronized (wechattextreplace_hookedLabelClasses) {
-        if ([wechattextreplace_hookedLabelClasses containsObject:className]) {
-            return YES;
-        }
-        IMP originalImplementation = method_getImplementation(drawMethod);
-        if (originalImplementation == NULL) {
-            return !required;
-        }
-        IMP replacement = imp_implementationWithBlock(^(__unsafe_unretained UILabel *label, CGRect rect) {
-            wechattextreplace_drawLabelWithOriginal(label, @selector(drawTextInRect:), rect,
-                                                    originalImplementation);
-        });
-        if (replacement == NULL) {
-            return !required;
-        }
-        IMP previous = method_setImplementation(drawMethod, replacement);
-        if (previous == NULL || previous != originalImplementation) {
-            if (previous != NULL) {
-                method_setImplementation(drawMethod, previous);
-            }
-            (void)imp_removeBlock(replacement);
-            return !required;
-        }
-        [wechattextreplace_hookedLabelClasses addObject:className];
-    }
-    return YES;
-}
-
-static BOOL wechattextreplace_scanLoadedLabelSubclasses(BOOL force) {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            (void)wechattextreplace_scanLoadedLabelSubclasses(force);
-        });
-        return YES;
-    }
-
-    int requestedCapacity = objc_getClassList(NULL, 0);
-    if (requestedCapacity <= 0) {
-        return NO;
-    }
-    if (!force && requestedCapacity <= wechattextreplace_lastScannedLabelClassCount) {
-        return YES;
-    }
-
-    int capacity = requestedCapacity;
-    Class *classes = (Class *)calloc((size_t)capacity, sizeof(Class));
-    if (classes == NULL) {
         return NO;
     }
 
-    int classCount = 0;
-    BOOL classListStable = NO;
-    for (NSUInteger attempt = 0; attempt < 8; attempt += 1) {
-        classCount = objc_getClassList(classes, capacity);
-        if (classCount < 0) {
-            free(classes);
-            return NO;
-        }
-        if (classCount <= capacity) {
-            classListStable = YES;
-            break;
-        }
-
-        Class *expanded = (Class *)realloc(classes, (size_t)classCount * sizeof(Class));
-        if (expanded == NULL) {
-            free(classes);
-            return NO;
-        }
-        classes = expanded;
-        capacity = classCount;
-    }
-    if (!classListStable || classCount > capacity) {
-        free(classes);
+    IMP fallbackDraw = method_getImplementation(drawMethod);
+    if (fallbackDraw == NULL) {
         return NO;
     }
-
-    for (int index = 0; index < classCount; index += 1) {
-        Class cls = classes[index];
-        if (cls != UILabel.class && wechattextreplace_isLabelSubclass(cls)) {
-            (void)wechattextreplace_installDrawHookForClass(cls, NO);
-        }
-    }
-    free(classes);
-    wechattextreplace_lastScannedLabelClassCount = classCount;
-    return YES;
-}
-
-static void wechattextreplace_installLabelScanObservers(void) {
-    dispatch_once(&wechattextreplace_labelScanObserverOnce, ^{
-        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-        [center addObserverForName:UIApplicationDidBecomeActiveNotification
-                            object:nil
-                             queue:NSOperationQueue.mainQueue
-                        usingBlock:^(__unused NSNotification *notification) {
-            (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
-        }];
-        [center addObserverForName:UIWindowDidBecomeVisibleNotification
-                            object:nil
-                             queue:NSOperationQueue.mainQueue
-                        usingBlock:^(__unused NSNotification *notification) {
-            (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
-        }];
-    });
-}
-
-BOOL wechattextreplace_installHooks(void) {
-    static BOOL installed = NO;
-    if (installed) {
-        (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
-        return YES;
-    }
-
-    wechattextreplace_hookedLabelClasses = [NSMutableSet set];
-    if (!wechattextreplace_installDrawHookForClass(UILabel.class, YES)) {
+    IMP previousDraw = method_setImplementation(drawMethod, (IMP)wechattextreplace_drawTextInRect);
+    if (previousDraw == NULL) {
+        method_setImplementation(drawMethod, fallbackDraw);
         return NO;
     }
-
-    Method appearMethod = NULL;
-    if (wechattextreplace_methodIsDirectlyDeclared(UIViewController.class,
-                                                   @selector(viewDidAppear:), &appearMethod)) {
-        const char *appearArguments[] = {@encode(id), @encode(SEL), @encode(BOOL)};
-        if (wechattextreplace_methodHasSignature(appearMethod, @encode(void), appearArguments, 3)) {
-            IMP originalAppearance = method_setImplementation(appearMethod,
-                                                               (IMP)wechattextreplace_viewDidAppear);
-            if (originalAppearance != NULL) {
-                wechattextreplace_originalViewDidAppear = originalAppearance;
-            }
-        }
-    }
-
-    (void)wechattextreplace_scanLoadedLabelSubclasses(YES);
-    wechattextreplace_installLabelScanObservers();
+    wechattextreplace_originalDrawTextInRect = previousDraw;
     installed = YES;
     return YES;
 }
