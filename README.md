@@ -20,8 +20,11 @@ python3 tests/verify_dylib.py --project . artifacts/WeChatTextReplace.dylib
 
 `tests/source_checks.py` 提供纯静态接口 `check_project(project, meta) -> list[str]`，不执行项目命令。`tests/verify_dylib.py` 提供 `inspect_dylib(path, manifest=None) -> dict`，返回可 JSON 序列化的证据（含同一次读取计算的 `size`、`sha256`）；无效输入抛出 `ValueError` 或 `OSError`。给出 `--project` 时另外比对 `tweak.json` 中的名称、包名和部署版本；不使用 deb 版本字段。校验只针对此模板生成的单架构设备 dylib，依赖为显式 Apple 系统库/公开框架白名单。扩展需要其他公开框架时，同时审查 SDK install name、编译参数和白名单。CodeDirectory 页哈希不能证明来源或设备信任，源码回归也不代表 Mac 构建、TrollFools 注入或真机行为已验证。
 
-## 当前新增功能验证状态
+## 当前 0.2 双击候选验证
 
-- 本地源码测试：21/21 通过；包含窗口双击安装、保留原触摸/并行识别、插件自身 UI 排除、触点所属控制器查找及仅更新规则配置的静态契约。
-- 双版本生产源码及管理器测试夹具已编译为 arm64 iOS 目标对象；这不等于 dylib 链接/签名。
-- 双击弹框、按钮/输入区域原手势并发、历史聊天 UIKit 显示覆盖和发送数据差分均未真机验证；Mac 原生测试与本次 Actions 仍待完成。规则配置写入插件自己的 NSUserDefaults，不写聊天数据库。
+- 本地源码测试：21/21 通过；arm64 iOS 目标对象编译通过。
+- Actions run `46151506530` 对提交 `0fa2c6f6fe04a36d1a1b274ad0f0d62586970215` 成功：源码测试21/21，规则原生测试18项、插件管理器注册3项、管理器缺失安全跳过1项通过；双版本 dylib 编译、签名和验库通过。
+- 产物 `WeChatTextReplace-0.2-dual-wechat-doubletap.dylib`：125408B；SHA-256 `673368a42baef2064b9e6ed86482a9452982a6b1da41af735e172bd911aabf5a`；arm64，最低 iOS 15.0。
+- 双击范围是微信 app window 内 hit-test 的视图。按钮/消息/输入区域双击时，原操作可能和添加框同时发生；系统键盘等独立 window 不保证覆盖。插件弹窗/编辑页被过滤。
+- 聊天历史仅经 UILabel 显示路径应用规则，不写数据库、不改发送；非 UILabel 渲染不保证覆盖。
+- 双版本真机注入、真实手势竞争、插件列表/管理器加载、发送差分均未验收。

@@ -11,3 +11,10 @@
 - 二进制字符串确认含`com.tencent.xin`、`com.tencent.wx`、`WCPluginsMgr`和注册selector。
 - 两个微信版本的TrollFools实际注入、插件管理器实际加载/列表显示、点击打开编辑器均未真机验收；勿将构建通过声称为手机已可用。
 - 旧run `46144776098` 只放行多开版，不能替代本双版本包。
+
+## 0.2 双击快捷添加候选
+- 需求于2026-11-28 21:17确认：微信 app 窗口内任意区域双击弹出“原词/替换词”添加框；历史聊天只改本机显示，不改库/不改发送。
+- 公开仓库提交 `0fa2c6f6fe04a36d1a1b274ad0f0d62586970215`，Actions run `46151506530` 全通过；源码21/21，macOS规则18、管理器注册3、管理器缺失安全退出1均通过，arm64 dylib验库通过。
+- 产物`WeChatTextReplace-0.2-dual-wechat-doubletap.dylib`，125408B，SHA256 `673368a42baef2064b9e6ed86482a9452982a6b1da41af735e172bd911aabf5a`，UUID `0c0d3075-1a39-3912-8ebe-46a487c2c75b`。
+- UIWindow内全区域手势不取消原触摸、与所有原手势同时识别；双击按钮/输入/聊天气泡时可能原操作与添加框并发。系统键盘等独立窗口不保证覆盖。没有写聊天DB，规则留在插件私有NSUserDefaults。UILabel显示hook不保证覆盖自绘/CoreText/Web。
+- Actions成功不等于真机验收；官方/多开双目标实际加载、手势冲突、历史显示和发送差分均待手机验收。
