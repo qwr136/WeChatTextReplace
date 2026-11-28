@@ -13,7 +13,8 @@ __attribute__((constructor))
 static void wechattextreplace_entry(void) {
     @autoreleasepool {
         NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;
-        if (![bundleIdentifier isEqualToString:@"com.tencent.wx"]) {
+        NSArray<NSString *> *wechattextreplace_supportedBundles = @[@"com.tencent.wx", @"com.tencent.xin"];
+        if (bundleIdentifier == nil || ![wechattextreplace_supportedBundles containsObject:bundleIdentifier]) {
             return;
         }
         wechattextreplace_initialize();

@@ -1,8 +1,8 @@
 # WeChatTextReplace · TrollFools
 
-目标是多开版 `com.tencent.wx`，最低 iOS `15.0`。入口通过微信插件管理器公开协议 `WCPluginsMgr` 注册控制器“微信文字替换 / 0.1 / WeChatTextReplaceEditorController”，显示在「微信 → 我 → 插件」的统一插件列表；若运行时找不到管理器或 ABI 不匹配，会安全跳过注册，不再插入设置页顶栏按钮。
+当前双版本兼容修复尚未构建：同一个 dylib 将同时允许官方版 `com.tencent.xin` 与多开版 `com.tencent.wx`，并分别由 TrollFools 注入。插件管理器入口采用 `WCPluginsMgr` 控制器注册协议；管理器缺失或 ABI 不符时安全跳过。
 
-现有已构建 0.1 dylib 绑定正版 `com.tencent.xin`，且只尝试添加右上角按钮，**不适用于多开版，也没有“插件”分类入口**。不要把旧 dylib 注入成此次修复包。
+此前已构建的 `com.tencent.wx` 单版本包不放行官方 Bundle；这次会重新构建双版本包，不要继续把旧包用于官方微信。
 
 显示替换仅挂在 UIKit `UILabel -drawTextInRect:`，渲染时临时替换并恢复文字；消息输入控件和发送接口不处理。普通 UILabel 以及使用 UILabel 绘制的按钮标题可能命中；微信自绘、CoreText、Web 内容、自定义控件和其他绕过路径不保证覆盖，因此不称“全微信文字已覆盖”。替换长度变化可能影响当前 UILabel 的截断和布局；实际运行效果、发送内容差分、设置页入口均未真机验证。
 
@@ -24,7 +24,7 @@ python3 tests/verify_dylib.py --project . artifacts/WeChatTextReplace.dylib
 
 ## 当前验证状态
 
-- 本地源码门禁：19/19 通过，包含管理器 API 注册契约与删除守卫负测。
-- arm64 iOS 目标对象：5 个生产 Objective-C 文件及 4 个原生测试文件编译通过；不是 dylib 链接/签名验证。
-- Mac 原生管理器测试、Actions 构建、管理器实际加载/页面展示以及多开微信真机验收：尚未完成。
-- 上述旧版正版 Actions 产物仍不适用于 `com.tencent.wx`；不得将其当作本轮包交付。
+- 本地源码测试：19/19 通过；包含两个允许 Bundle 的 allowlist 检查和替换任一 ID 必须失败的负向回归。
+- 生产源码及管理器测试夹具已编译为 arm64 iOS 目标对象；这不等于 dylib 链接/签名。
+- 双版本 Actions、Mac 原生测试、管理器实际加载和两款微信的真机显示仍待验证。
+- 之前 run `46144776098` 仅放行 `com.tencent.wx`；不算双版本兼容构建。

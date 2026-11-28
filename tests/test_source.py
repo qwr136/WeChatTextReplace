@@ -33,9 +33,10 @@ class SourceContractTests(unittest.TestCase):
             meta = json.loads((root / 'tweak.json').read_text(encoding='utf-8'))
             for relative, edit, message in (
                 (SOURCE, lambda src: '/*' + src + '*/', 'contains comments'),
-                (SOURCE, lambda src: src.replace('return;', ''), 'hard-guarded'),
-                (SOURCE, lambda src: src.replace('wechattextreplace_entry', 'other_entry'), 'hard-guarded'),
-                (SOURCE, lambda src: src.replace('@"com.tencent.wx"', '@"com.example.other"'), 'hard-guarded'),
+                (SOURCE, lambda src: src.replace('return;', ''), 'fail-closed'),
+                (SOURCE, lambda src: src.replace('wechattextreplace_entry', 'other_entry'), 'active namespaced constructor'),
+                (SOURCE, lambda src: src.replace('@"com.tencent.wx"', '@"com.example.other"'), 'allowlist differs'),
+                (SOURCE, lambda src: src.replace('@"com.tencent.xin"', '@"com.tencent.xin", @"com.example.other"'), 'allowlist differs'),
                 (SOURCE, lambda src: '#import <substrate.h>\n' + src, 'jailbreak header'),
                 (HOOKS_SOURCE, lambda src: src.replace('!wechattextreplace_methodHasSignature(drawMethod, @encode(void), drawArguments, 3)', 'YES'),
                  'drawTextInRect runtime ABI check is missing'),

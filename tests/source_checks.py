@@ -68,15 +68,22 @@ def strip_comments(source):
                   lambda match: match[1] or ' ', source, flags=re.S)
 
 
-def check_guard(project, name, bundle):
+def check_guard(project, name, bundles):
     code = strip_comments((project / ('Sources/' + name + 'Entry.m')).read_text(encoding='utf-8'))
     symbol = name.lower()
+    normalized = re.sub(r'\s+', ' ', code)
     require(not re.search(r'(?m)^\s*#\s*if\s+0\b', code), 'disabled entry code is not valid evidence of a bundle guard')
-    guard = (r'__attribute__\s*\(\(constructor\)\)\s+static\s+void\s+' + symbol + r'_entry\(void\)\s*\{\s*'
-             r'@autoreleasepool\s*\{\s*NSString\s*\*\s*bundleIdentifier\s*=\s*NSBundle\.mainBundle\.bundleIdentifier\s*;\s*'
-             r'if\s*\(\s*!\[bundleIdentifier\s+isEqualToString:@"' + re.escape(bundle) + r'"\]\s*\)\s*'
-             r'\{\s*return;\s*\}\s*' + symbol + r'_initialize\(\);\s*\}\s*\}')
-    require(re.search(guard, code), 'entry is not hard-guarded for the manifest App bundle')
+    require('__attribute__((constructor)) static void ' + symbol + '_entry(void)' in normalized,
+            'missing active namespaced constructor')
+    require('NSString *bundleIdentifier = NSBundle.mainBundle.bundleIdentifier;' in normalized,
+            'entry does not read the host bundle identifier')
+    expected_ids = ', '.join('@"' + bundle + '"' for bundle in bundles)
+    expected_list = 'NSArray<NSString *> *' + symbol + '_supportedBundles = @[' + expected_ids + '];'
+    require(expected_list in normalized, 'runtime supported-bundle allowlist differs from manifest')
+    condition = ('if (bundleIdentifier == nil || ![' + symbol +
+                 '_supportedBundles containsObject:bundleIdentifier]) { return; }')
+    require(condition in normalized, 'entry is not fail-closed for unsupported or nil Bundle IDs')
+    require(symbol + '_initialize();' in normalized, 'entry does not call the plugin initializer after its bundle guard')
     require(re.search(r'\bstatic\s+void\s+' + symbol + r'_initialize\(void\)\s*\{', code), 'missing namespaced initializer')
 
 
@@ -134,6 +141,13 @@ def check_project(project, meta):
                 'manifest namespace/package/author differ from project name')
         require(isinstance(bundle, str) and re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', bundle) and
                 bundle.lower() != 'com.apple.springboard', 'TrollFools requires an explicit App bundle, not SpringBoard')
+        compatible = meta.get('compatible_bundles', [])
+        require(isinstance(compatible, list) and all(isinstance(value, str) and
+                re.fullmatch(r'[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+', value) and
+                value.lower() != 'com.apple.springboard' for value in compatible),
+                'compatible_bundles must be an array of valid non-SpringBoard bundle IDs')
+        bundles = [bundle] + compatible
+        require(len(set(bundles)) == len(bundles), 'bundle and compatible_bundles must be unique')
         require(meta.get('target_type') == 'dylib' and meta.get('scheme') == 'trollfools' and
                 meta.get('architecture') == 'arm64', 'invalid TrollFools target metadata')
         require(meta.get('preferences') is False and meta.get('slider') is False, 'TrollFools does not support PreferenceLoader or slider')
@@ -155,7 +169,7 @@ def check_project(project, meta):
         require(gates == ['python3 scripts/toolchain.py verify --output reports/local-toolchain.json',
                           'python3 scripts/build_dylib.py'], 'build.sh must verify before calling the native builder')
         check_builder(project, name, domain, minimum, sdk)
-        check_guard(project, name, bundle)
+        check_guard(project, name, bundles)
         check_hook_abi(project, name)
         check_plugin_manager_registration(project, name)
         workflow = project / '.github/workflows/build.yml'

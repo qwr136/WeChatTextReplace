@@ -76,6 +76,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['scheme'], 'trollfools')
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
+        self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
         self.assertEqual(manifest['package'], 'com.minis.wechattextreplace')
 
 
