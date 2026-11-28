@@ -25,3 +25,11 @@
 - 双击仍适用于窗口任意区域并同时识别现有手势；输入/按钮上的旧动作可能并发，系统键盘独立window不保证触发。
 - 本地源码23/23、生产和测试源arm64 iOS对象编译通过；Actions run `46159838807` 对提交 `fcdf66cc89b658880bd66387f3951ff85ffe6a30` 成功：规则18项、管理器注册3项、缺管理器安全退出1项，dylib编译签名验库上传全通过。产物 `/var/minis/attachments/WeChatTextReplace-0.3-dual-wechat-quickadd-switch.dylib` 127792B SHA256 `c3cf9f5ed69cf841dcef62cd62b1eadea9d21900a9a5365090e7d54a4296091f` UUID `243c30fd-6e7d-34b1-b27a-1773f2eb8b55`。
 - Actions成功≠真机验收；官方/多开实机的管理器列表、开关、双击冲突、气泡覆盖和发送数据差分未测。不得宣称会话气泡已在用户手机修好。
+
+## 0.3 三项修复实际构建交付（重新确认）
+- 源码提交 `fcdf66cc89b658880bd66387f3951ff85ffe6a30`，Actions run `46159838807` success。源码23/23；原生规则18、WCPluginsMgr注册3、缺管理器安全跳过1通过；arm64编译、签名、离线验库与artifact上传通过。
+- 产物 `/var/minis/attachments/WeChatTextReplace-0.3-dual-wechat-quickadd-switch.dylib` 127792B，SHA-256 `c3cf9f5ed69cf841dcef62cd62b1eadea9d21900a9a5365090e7d54a4296091f`，UUID243c30fd-6e7d-34b1-b27a-1773f2eb8b55。
+- 0.3使管理器展示版本为0.3；加号旁quickAdd开关独立NSUserDefaults，关时双击不弹但已有替换保留；规则键仍为原`com.minis.wechattextreplace.rules`。
+- UILabel基类及启动时已注册的UILabel子类自定义drawTextInRect（ABI匹配）分别以imp_implementationWithBlock包装、保存并调用各自原IMP，支持super转发；运行时类列表扩容已改成有限重扫，容量未稳定则fail-safe退出扫描。
+- 双击覆盖应用窗口hit-test树内触点，系统键盘另window不保证；按钮/输入/消息气泡会与原手势并发。气泡只有在UILabel/其ABI匹配子类drawTextInRect路径时有机会替换；微信8.0.72实际会话气泡调用链无IPA/Trace证据，当前仍未保证“已彻底修好”。其他UITextView/CoreText/Web/自绘路径不覆盖。
+- 真机未验官方/多开版本号刷新、开关持久化、双击并发、会话气泡显示/发送数据库差分。独立审查发现的类枚举竞态已修复；Actions对修复后版本通过。
