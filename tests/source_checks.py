@@ -94,15 +94,23 @@ def check_hook_abi(project, name):
     require(start >= 0, 'missing namespaced Hook installer')
     install = code[start:]
     checks = (
-        (r'!\s*' + symbol + r'_methodIsDirectlyDeclared\(UILabel\.class,\s*@selector\(drawTextInRect:\),\s*&drawMethod\)',
+        (r'!\s*' + symbol + r'_methodIsDirectlyDeclared\(cls,\s*@selector\(drawTextInRect:\),\s*&drawMethod\)',
          'UILabel draw selector is not direct-method gated'),
         (r'const\s+char\s*\*drawArguments\[\]\s*=\s*\{\s*@encode\(id\),\s*@encode\(SEL\),\s*@encode\(CGRect\)\s*\}',
          'drawTextInRect ABI argument tuple is missing'),
         (r'!\s*' + symbol + r'_methodHasSignature\(drawMethod,\s*@encode\(void\),\s*drawArguments,\s*3\)',
          'drawTextInRect runtime ABI check is missing'),
+        (symbol + r'_installDrawHookForClass\(UILabel\.class,\s*YES\)',
+         'base UILabel draw Hook is not required'),
+        (r'objc_getClassList\(classes,\s*capacity\)',
+         'loaded UILabel subclasses are not scanned for draw overrides'),
+        (r'imp_implementationWithBlock\(\^\(__unsafe_unretained UILabel \*label, CGRect rect\)',
+         'per-class draw IMP forwarding block is missing'),
+        (r'cls\s*!=\s*UILabel\.class\s*&&\s*' + symbol + r'_isLabelSubclass\(cls\)',
+         'UILabel subclass filter is missing'),
     )
     for pattern, message in checks:
-        require(re.search(pattern, install), message)
+        require(re.search(pattern, code), message)
     require('method_getNumberOfArguments(method)' in code and 'method_copyReturnType(method)' in code and
             'method_copyArgumentType(method, index)' in code, 'runtime method ABI validator is incomplete')
     require('viewDidAppear:' not in code and 'rightBarButtonItems' not in code,
@@ -117,7 +125,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.1"' in code,
+            'wechattextreplace_version = @"0.3"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and

@@ -20,11 +20,11 @@ python3 tests/verify_dylib.py --project . artifacts/WeChatTextReplace.dylib
 
 `tests/source_checks.py` 提供纯静态接口 `check_project(project, meta) -> list[str]`，不执行项目命令。`tests/verify_dylib.py` 提供 `inspect_dylib(path, manifest=None) -> dict`，返回可 JSON 序列化的证据（含同一次读取计算的 `size`、`sha256`）；无效输入抛出 `ValueError` 或 `OSError`。给出 `--project` 时另外比对 `tweak.json` 中的名称、包名和部署版本；不使用 deb 版本字段。校验只针对此模板生成的单架构设备 dylib，依赖为显式 Apple 系统库/公开框架白名单。扩展需要其他公开框架时，同时审查 SDK install name、编译参数和白名单。CodeDirectory 页哈希不能证明来源或设备信任，源码回归也不代表 Mac 构建、TrollFools 注入或真机行为已验证。
 
-## 当前 0.2 双击候选验证
+## 当前 0.3 修复候选状态
 
-- 本地源码测试：21/21 通过；arm64 iOS 目标对象编译通过。
-- Actions run `46151506530` 对提交 `0fa2c6f6fe04a36d1a1b274ad0f0d62586970215` 成功：源码测试21/21，规则原生测试18项、插件管理器注册3项、管理器缺失安全跳过1项通过；双版本 dylib 编译、签名和验库通过。
-- 产物 `WeChatTextReplace-0.2-dual-wechat-doubletap.dylib`：125408B；SHA-256 `673368a42baef2064b9e6ed86482a9452982a6b1da41af735e172bd911aabf5a`；arm64，最低 iOS 15.0。
-- 双击范围是微信 app window 内 hit-test 的视图。按钮/消息/输入区域双击时，原操作可能和添加框同时发生；系统键盘等独立 window 不保证覆盖。插件弹窗/编辑页被过滤。
-- 聊天历史仅经 UILabel 显示路径应用规则，不写数据库、不改发送；非 UILabel 渲染不保证覆盖。
-- 双版本真机注入、真实手势竞争、插件列表/管理器加载、发送差分均未验收。
+- 插件管理器注册版本升为 `0.3`；双击弹窗开关单独持久化，关闭只停用快捷弹窗，不关闭已有文字替换。
+- UILabel Hook 已扩展到启动时已加载、且自身覆盖 `drawTextInRect:` 并通过完整 ABI 检查的 UILabel 子类；各子类使用独立 IMP 闭包转发原实现。这可能覆盖会话气泡的 UILabel 子类，但不能证明该微信气泡实际走此接口；UITextView/CoreText/Web/自绘路径仍不覆盖。
+- 本地源码测试23/23通过；生产代码和测试夹具arm64 iOS目标对象编译通过。
+- 当前双击范围是窗口级任意应用区域；双击按钮、输入区或消息气泡时，原操作可能与添加框并发，系统键盘等独立窗口不保证覆盖。
+- 历史聊天显示只改视图文本，不修改数据库或发送内容；非 UILabel 或未匹配 ABI 的渲染路径仍可能不替换。
+- 官方/多开真机气泡覆盖、版本显示、弹窗开关运行效果均待 Actions 与设备验收。

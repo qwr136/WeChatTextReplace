@@ -2,6 +2,7 @@
 #import <dispatch/dispatch.h>
 
 static NSString * const wechattextreplace_rulesDefaultsKey = @"com.minis.wechattextreplace.rules";
+static NSString * const wechattextreplace_quickAddEnabledDefaultsKey = @"com.minis.wechattextreplace.quick-add-enabled";
 static NSUInteger const wechattextreplace_maximumRuleCount = 100;
 static NSUInteger const wechattextreplace_maximumTermLength = 256;
 
@@ -88,6 +89,15 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
         }
     }
     self.wechattextreplace_cachedRules = [valid copy];
+}
+
+- (BOOL)wechattextreplace_quickAddEnabled {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:wechattextreplace_quickAddEnabledDefaultsKey];
+    return value == nil ? YES : [value boolValue];
+}
+
+- (void)wechattextreplace_setQuickAddEnabled:(BOOL)enabled {
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:wechattextreplace_quickAddEnabledDefaultsKey];
 }
 
 @end

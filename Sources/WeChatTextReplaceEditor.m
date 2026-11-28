@@ -60,11 +60,36 @@ static NSString * const wechattextreplace_ruleCellIdentifier = @"WeChatTextRepla
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 56.0;
     self.tableView.tableFooterView = [[UIView alloc] init];
-    [self.navigationItem setRightBarButtonItem:[[UIBarButtonItem alloc]
-                                                 initWithBarButtonSystemItem:UIBarButtonSystemItemAdd
-                                                 target:self
-                                                 action:@selector(wechattextreplace_addRule:)]];
+
+    UILabel *quickAddLabel = [[UILabel alloc] init];
+    quickAddLabel.text = @"双击";
+    quickAddLabel.font = [UIFont systemFontOfSize:13.0];
+    quickAddLabel.textColor = UIColor.secondaryLabelColor;
+    UISwitch *quickAddSwitch = [[UISwitch alloc] init];
+    quickAddSwitch.on = [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_quickAddEnabled];
+    quickAddSwitch.accessibilityLabel = @"双击添加弹窗";
+    [quickAddSwitch addTarget:self action:@selector(wechattextreplace_quickAddSwitchChanged:)
+             forControlEvents:UIControlEventValueChanged];
+    UIButton *addRuleButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [addRuleButton setImage:[UIImage systemImageNamed:@"plus"] forState:UIControlStateNormal];
+    addRuleButton.accessibilityLabel = @"添加词句规则";
+    addRuleButton.frame = CGRectMake(0.0, 0.0, 32.0, 32.0);
+    [addRuleButton addTarget:self action:@selector(wechattextreplace_addRule:)
+            forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *quickAddControl = [[UIStackView alloc] initWithArrangedSubviews:@[addRuleButton, quickAddLabel, quickAddSwitch]];
+    quickAddControl.axis = UILayoutConstraintAxisHorizontal;
+    quickAddControl.alignment = UIStackViewAlignmentCenter;
+    quickAddControl.spacing = 5.0;
+    CGSize fittingSize = [quickAddControl systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
+    quickAddControl.frame = CGRectMake(0.0, 0.0, MAX(fittingSize.width, 112.0), 32.0);
+    wechattextreplace_markInternalView(quickAddControl);
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:quickAddControl];
     wechattextreplace_markInternalView(self.view);
+}
+
+- (void)wechattextreplace_quickAddSwitchChanged:(UISwitch *)sender {
+    [[WeChatTextReplaceStore wechattextreplace_sharedStore]
+     wechattextreplace_setQuickAddEnabled:sender.isOn];
 }
 
 - (NSArray<NSDictionary<NSString *, NSString *> *> *)wechattextreplace_rules {
