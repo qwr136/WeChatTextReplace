@@ -118,6 +118,154 @@ static void wechattextreplace_drawTextInRect(UILabel *label, SEL selector, CGRec
     }
 }
 
+static char wechattextreplace_doubleTapDelegateKey;
+static char wechattextreplace_doubleTapInstalledKey;
+static dispatch_once_t wechattextreplace_doubleTapObserverOnce;
+
+@interface WeChatTextReplaceDoubleTapDelegate : NSObject <UIGestureRecognizerDelegate>
+- (void)wechattextreplace_handleDoubleTap:(UITapGestureRecognizer *)recognizer;
+@end
+
+@implementation WeChatTextReplaceDoubleTapDelegate
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    (void)gestureRecognizer;
+    (void)otherGestureRecognizer;
+    return YES;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    (void)gestureRecognizer;
+    return !wechattextreplace_isInternalView(touch.view);
+}
+
+- (void)wechattextreplace_handleDoubleTap:(UITapGestureRecognizer *)recognizer {
+    if (recognizer.state != UIGestureRecognizerStateRecognized || ![NSThread isMainThread]) {
+        return;
+    }
+    UIWindow *window = (UIWindow *)recognizer.view;
+    if (![window isKindOfClass:UIWindow.class] || !window.isKeyWindow) {
+        return;
+    }
+
+    UIView *hitView = [window hitTest:[recognizer locationInView:window] withEvent:nil];
+    UIViewController *controller = nil;
+    for (UIResponder *responder = hitView; responder != nil; responder = responder.nextResponder) {
+        if ([responder isKindOfClass:UIViewController.class]) {
+            controller = (UIViewController *)responder;
+            break;
+        }
+    }
+
+    if (controller == nil) {
+        controller = window.rootViewController;
+        while (controller != nil) {
+            if ([controller isKindOfClass:UINavigationController.class]) {
+                UIViewController *visible = ((UINavigationController *)controller).visibleViewController;
+                if (visible != nil && visible != controller) {
+                    controller = visible;
+                    continue;
+                }
+            }
+            if ([controller isKindOfClass:UITabBarController.class]) {
+                UIViewController *selected = ((UITabBarController *)controller).selectedViewController;
+                if (selected != nil && selected != controller) {
+                    controller = selected;
+                    continue;
+                }
+            }
+            UIViewController *visibleChild = nil;
+            for (UIViewController *child in controller.childViewControllers.reverseObjectEnumerator) {
+                if (child.isViewLoaded && child.view.window == window) {
+                    visibleChild = child;
+                    break;
+                }
+            }
+            if (visibleChild != nil && visibleChild != controller) {
+                controller = visibleChild;
+                continue;
+            }
+            break;
+        }
+    }
+
+    while (controller.presentedViewController != nil && !controller.presentedViewController.isBeingDismissed) {
+        controller = controller.presentedViewController;
+    }
+
+    if (controller == nil || [controller isKindOfClass:UIAlertController.class] ||
+        controller.presentedViewController != nil) {
+        return;
+    }
+    [WeChatTextReplaceEditorController wechattextreplace_presentQuickAddRuleFrom:controller];
+}
+
+@end
+
+static void wechattextreplace_installDoubleTapOnWindow(UIWindow *window) {
+    if (![NSThread isMainThread] || ![window isKindOfClass:UIWindow.class] ||
+        [objc_getAssociatedObject(window, &wechattextreplace_doubleTapInstalledKey) boolValue]) {
+        return;
+    }
+
+    WeChatTextReplaceDoubleTapDelegate *delegate = [[WeChatTextReplaceDoubleTapDelegate alloc] init];
+    UITapGestureRecognizer *recognizer = [[UITapGestureRecognizer alloc]
+                                          initWithTarget:delegate
+                                          action:@selector(wechattextreplace_handleDoubleTap:)];
+    recognizer.numberOfTapsRequired = 2;
+    recognizer.cancelsTouchesInView = NO;
+    recognizer.delaysTouchesBegan = NO;
+    recognizer.delaysTouchesEnded = NO;
+    recognizer.delegate = delegate;
+    [window addGestureRecognizer:recognizer];
+    objc_setAssociatedObject(window, &wechattextreplace_doubleTapDelegateKey, delegate,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(window, &wechattextreplace_doubleTapInstalledKey, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void wechattextreplace_installDoubleTapOnVisibleWindows(void) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            wechattextreplace_installDoubleTapOnVisibleWindows();
+        });
+        return;
+    }
+    UIApplication *application = UIApplication.sharedApplication;
+    for (UIScene *scene in application.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) {
+            continue;
+        }
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            wechattextreplace_installDoubleTapOnWindow(window);
+        }
+    }
+}
+
+void wechattextreplace_installDoubleTapGestures(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_once(&wechattextreplace_doubleTapObserverOnce, ^{
+            NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+            [center addObserverForName:UIWindowDidBecomeVisibleNotification
+                                object:nil
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(NSNotification *notification) {
+                if ([notification.object isKindOfClass:UIWindow.class]) {
+                    wechattextreplace_installDoubleTapOnWindow((UIWindow *)notification.object);
+                }
+            }];
+            [center addObserverForName:UIApplicationDidBecomeActiveNotification
+                                object:nil
+                                 queue:NSOperationQueue.mainQueue
+                            usingBlock:^(__unused NSNotification *notification) {
+                wechattextreplace_installDoubleTapOnVisibleWindows();
+            }];
+        });
+        wechattextreplace_installDoubleTapOnVisibleWindows();
+    });
+}
+
 static void wechattextreplace_refreshView(UIView *view) {
     if ([view isKindOfClass:UILabel.class] && !wechattextreplace_isInternalView(view)) {
         [view setNeedsDisplay];

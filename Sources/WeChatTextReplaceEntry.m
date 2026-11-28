@@ -6,6 +6,7 @@
 static void wechattextreplace_initialize(void) {
     (void)[WeChatTextReplaceStore wechattextreplace_sharedStore];
     (void)wechattextreplace_installHooks();
+    wechattextreplace_installDoubleTapGestures();
     wechattextreplace_beginPluginManagerRegistration();
 }
 

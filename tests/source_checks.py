@@ -127,6 +127,28 @@ def check_plugin_manager_registration(project, name):
             'text replacement must register its configuration controller, not only a switch')
 
 
+def check_double_tap_quick_add(project, name):
+    hooks = strip_comments((project / ('Sources/' + name + 'Hooks.m')).read_text(encoding='utf-8'))
+    entry = strip_comments((project / ('Sources/' + name + 'Entry.m')).read_text(encoding='utf-8'))
+    editor = strip_comments((project / ('Sources/' + name + 'Editor.m')).read_text(encoding='utf-8'))
+    for token in ('recognizer.numberOfTapsRequired = 2', 'recognizer.cancelsTouchesInView = NO',
+                  'shouldRecognizeSimultaneouslyWithGestureRecognizer:',
+                  'shouldReceiveTouch:', 'UIWindowDidBecomeVisibleNotification',
+                  'UIApplicationDidBecomeActiveNotification', 'connectedScenes',
+                  'wechattextreplace_presentQuickAddRuleFrom:controller'):
+        require(token in hooks, 'global double-tap contract missing: ' + token)
+    require('wechattextreplace_installDoubleTapGestures();' in entry,
+            'entry does not install the global double-tap recognizer')
+    require('wechattextreplace_isInternalView(touch.view)' in hooks,
+            'double-tap recognizer must ignore plugin-owned editor views')
+    require('+ (void)wechattextreplace_presentQuickAddRuleFrom:' in editor and
+            '@"添加词句规则"' in editor and '@"原词"' in editor and '@"替换词（可留空删除命中词）"' in editor,
+            'double-tap quick-add form is incomplete')
+    require('wechattextreplace_saveRules:updated' in editor and
+            not re.search(r'(?i)sqlite|NSPersistent|CMessageMgr|sendMessage', editor),
+            'quick-add must only update plugin rules, not chat storage or sending')
+
+
 def check_project(project, meta):
     """Check a generated project using its already-parsed manifest; never execute project code."""
     try:
@@ -172,6 +194,7 @@ def check_project(project, meta):
         check_guard(project, name, bundles)
         check_hook_abi(project, name)
         check_plugin_manager_registration(project, name)
+        check_double_tap_quick_add(project, name)
         workflow = project / '.github/workflows/build.yml'
         enabled = meta.get('github_actions')
         require(isinstance(enabled, bool) and workflow.is_file() == enabled, 'workflow presence differs from manifest')

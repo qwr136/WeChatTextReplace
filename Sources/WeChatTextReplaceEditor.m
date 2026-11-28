@@ -5,6 +5,51 @@ static NSString * const wechattextreplace_ruleCellIdentifier = @"WeChatTextRepla
 
 @implementation WeChatTextReplaceEditorController
 
++ (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter {
+    if (presenter == nil || presenter.presentedViewController != nil ||
+        [presenter isKindOfClass:UIAlertController.class]) {
+        return;
+    }
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"添加词句规则"
+                                                                   message:@"原词命中时，只替换本机显示，不修改本地聊天记录或发送内容。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"原词";
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"替换词（可留空删除命中词）";
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+        field.autocorrectionType = UITextAutocorrectionTypeNo;
+    }];
+
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
+        UIAlertController *strongAlert = weakAlert;
+        if (strongAlert == nil) {
+            return;
+        }
+        NSString *source = strongAlert.textFields.firstObject.text ?: @"";
+        NSString *replacement = strongAlert.textFields.lastObject.text ?: @"";
+        if (source.length == 0 || source.length > 256 || replacement.length > 256) {
+            return;
+        }
+
+        WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
+        NSMutableArray<NSDictionary<NSString *, NSString *> *> *updated = [store.wechattextreplace_rules mutableCopy];
+        [updated addObject:@{@"source": source, @"replacement": replacement}];
+        if (![store wechattextreplace_saveRules:updated]) {
+            return;
+        }
+        wechattextreplace_refreshVisibleLabels();
+    }]];
+    wechattextreplace_markInternalView(alert.view);
+    [presenter presentViewController:alert animated:YES completion:nil];
+}
+
 - (instancetype)init {
     return [self initWithStyle:UITableViewStyleInsetGrouped];
 }

@@ -24,6 +24,29 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertNotIn('registerSwitchWithTitle:', manager)
 
+    def test_double_tap_is_installed_for_windows_and_preserves_touches(self):
+        hooks = HOOKS.read_text(encoding='utf-8')
+        entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
+        self.assertIn('recognizer.numberOfTapsRequired = 2', hooks)
+        self.assertIn('recognizer.cancelsTouchesInView = NO', hooks)
+        self.assertIn('return YES;', hooks[hooks.index('shouldRecognizeSimultaneouslyWithGestureRecognizer:'):hooks.index('- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:')])
+        self.assertIn('UIWindowDidBecomeVisibleNotification', hooks)
+        self.assertIn('UIApplicationDidBecomeActiveNotification', hooks)
+        self.assertIn('wechattextreplace_installDoubleTapGestures();', entry)
+        self.assertIn('wechattextreplace_isInternalView(touch.view)', hooks)
+        self.assertIn('[window hitTest:[recognizer locationInView:window] withEvent:nil]', hooks)
+        self.assertIn('responder.nextResponder', hooks)
+
+    def test_double_tap_quick_add_changes_only_rules_not_chat_database(self):
+        hooks = HOOKS.read_text(encoding='utf-8')
+        editor = EDITOR.read_text(encoding='utf-8')
+        self.assertIn('wechattextreplace_presentQuickAddRuleFrom:controller', hooks)
+        self.assertIn('@"添加词句规则"', editor)
+        self.assertIn('@"原词"', editor)
+        self.assertIn('@"替换词（可留空删除命中词）"', editor)
+        self.assertIn('[store wechattextreplace_saveRules:updated]', editor)
+        self.assertNotRegex(editor, r'(?i)sqlite|NSPersistent|CMessageMgr|sendMessage')
+
     def test_draw_replacement_is_temporary_and_restored(self):
         source = HOOKS.read_text(encoding='utf-8')
         start = source.index('static void wechattextreplace_drawTextInRect(')
