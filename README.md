@@ -1,6 +1,8 @@
 # WeChatTextReplace · TrollFools
 
-目标仅为 `com.tencent.xin`，最低 iOS `15.0`。当前是未构建候选：在微信设置页标题为“设置”或“Settings”时，尝试加右上角“文字替换”入口；编辑页将多条映射保存在微信 App 沙盒的 `NSUserDefaults`。
+目标是多开版 `com.tencent.wx`，最低 iOS `15.0`。入口通过微信插件管理器公开协议 `WCPluginsMgr` 注册控制器“微信文字替换 / 0.1 / WeChatTextReplaceEditorController”，显示在「微信 → 我 → 插件」的统一插件列表；若运行时找不到管理器或 ABI 不匹配，会安全跳过注册，不再插入设置页顶栏按钮。
+
+现有已构建 0.1 dylib 绑定正版 `com.tencent.xin`，且只尝试添加右上角按钮，**不适用于多开版，也没有“插件”分类入口**。不要把旧 dylib 注入成此次修复包。
 
 显示替换仅挂在 UIKit `UILabel -drawTextInRect:`，渲染时临时替换并恢复文字；消息输入控件和发送接口不处理。普通 UILabel 以及使用 UILabel 绘制的按钮标题可能命中；微信自绘、CoreText、Web 内容、自定义控件和其他绕过路径不保证覆盖，因此不称“全微信文字已覆盖”。替换长度变化可能影响当前 UILabel 的截断和布局；实际运行效果、发送内容差分、设置页入口均未真机验证。
 
@@ -22,7 +24,7 @@ python3 tests/verify_dylib.py --project . artifacts/WeChatTextReplace.dylib
 
 ## 当前验证状态
 
-- 本地源码测试：19/19 通过；包含固定映射边界、设置页编辑、渲染临时替换恢复、ABI 门禁变异反例。全部生产 Objective-C 文件与原生规则测试源码已编译为 arm64 iOS Mach-O 目标文件。
-- Mac 原生规则引擎运行测试：当前 iSH 无 `/usr/bin/xcrun`，未运行。
-- Actions 构建、TrollFools 注入、微信 8.0.72–8.0.80 版本矩阵、真机设置入口和发送内容差分：均未验证。
-- 尚未生成 dylib。公开仓库创建确认未获批准，未创建仓库或推送源码。
+- 本地源码门禁：19/19 通过，包含管理器 API 注册契约与删除守卫负测。
+- arm64 iOS 目标对象：5 个生产 Objective-C 文件及 4 个原生测试文件编译通过；不是 dylib 链接/签名验证。
+- Mac 原生管理器测试、Actions 构建、管理器实际加载/页面展示以及多开微信真机验收：尚未完成。
+- 上述旧版正版 Actions 产物仍不适用于 `com.tencent.wx`；不得将其当作本轮包交付。

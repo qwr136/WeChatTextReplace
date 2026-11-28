@@ -1,24 +1,13 @@
 #import "WeChatTextReplaceEditor.h"
+#import "WeChatTextReplaceHooks.h"
 
 static NSString * const wechattextreplace_ruleCellIdentifier = @"WeChatTextReplaceRuleCell";
 
-@implementation UIViewController (WeChatTextReplaceSettings)
-
-- (void)wechattextreplace_openRuleEditor:(id)sender {
-    (void)sender;
-    if (self.presentedViewController != nil) {
-        return;
-    }
-    WeChatTextReplaceEditorController *editor = [[WeChatTextReplaceEditorController alloc]
-                                                 initWithStyle:UITableViewStyleInsetGrouped];
-    UINavigationController *navigation = [[UINavigationController alloc] initWithRootViewController:editor];
-    wechattextreplace_markInternalView(navigation.view);
-    [self presentViewController:navigation animated:YES completion:nil];
-}
-
-@end
-
 @implementation WeChatTextReplaceEditorController
+
+- (instancetype)init {
+    return [self initWithStyle:UITableViewStyleInsetGrouped];
+}
 
 - (void)viewDidLoad {
     [super viewDidLoad];

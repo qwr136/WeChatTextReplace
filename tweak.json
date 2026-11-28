@@ -8,7 +8,7 @@
   "symbol_prefix": "wechattextreplace",
   "package": "com.minis.wechattextreplace",
   "author": "Xiaofei",
-  "bundle": "com.tencent.xin",
+  "bundle": "com.tencent.wx",
   "sdk_version": "16.5",
   "minimum_ios": "15.0",
   "scheme": "trollfools",

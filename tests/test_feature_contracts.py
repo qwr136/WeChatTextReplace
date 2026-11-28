@@ -11,20 +11,23 @@ STORE = ROOT / 'Sources/WeChatTextReplaceStore.m'
 
 
 class DisplayOnlyContracts(unittest.TestCase):
-    def test_only_public_uikit_draw_and_lifecycle_methods_are_hooked(self):
+    def test_only_label_draw_hook_and_plugin_manager_api_are_used(self):
         source = HOOKS.read_text(encoding='utf-8')
+        manager = (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8')
         self.assertIn('@selector(drawTextInRect:)', source)
-        self.assertIn('@selector(viewDidAppear:)', source)
-        self.assertIn('wechattextreplace_methodIsDirectlyDeclared', source)
-        self.assertIn('wechattextreplace_methodHasSignature', source)
+        self.assertNotIn('@selector(viewDidAppear:)', source)
+        self.assertNotIn('rightBarButtonItems', source)
         self.assertNotIn('CMessageMgr', source)
         self.assertNotIn('sendMessage', source)
         self.assertNotIn('UITextView', source)
+        self.assertIn('WCPluginsMgr', manager)
+        self.assertIn('registerControllerWithTitle:version:controller:', manager)
+        self.assertNotIn('registerSwitchWithTitle:', manager)
 
     def test_draw_replacement_is_temporary_and_restored(self):
         source = HOOKS.read_text(encoding='utf-8')
         start = source.index('static void wechattextreplace_drawTextInRect(')
-        end = source.index('static void wechattextreplace_viewDidAppear(', start)
+        end = source.index('static void wechattextreplace_refreshView(', start)
         draw_hook = source[start:end]
         self.assertIn('wechattextreplace_isInternalView(label)', draw_hook)
         self.assertIn('[NSThread isMainThread]', draw_hook)
@@ -34,21 +37,23 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('label.text = originalText;', draw_hook)
         self.assertIn('wechattextreplace_originalDrawTextInRect', draw_hook)
 
-    def test_settings_entry_and_editor_use_plugin_namespaced_action(self):
-        hooks = HOOKS.read_text(encoding='utf-8')
-        editor = EDITOR.read_text(encoding='utf-8')
-        self.assertIn('wechattextreplace_isSettingsController(controller)', hooks)
-        self.assertIn('@selector(wechattextreplace_openRuleEditor:)', hooks)
-        self.assertIn('- (void)wechattextreplace_openRuleEditor:', editor)
-        self.assertIn('wechattextreplace_editRuleAtIndex:', editor)
+    def test_plugin_manager_opens_namespaced_editor_controller(self):
+        manager = (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8')
+        editor = (ROOT / 'Sources/WeChatTextReplaceEditor.m').read_text(encoding='utf-8')
+        entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
+        self.assertIn('registerControllerWithTitle:version:controller:', manager)
+        self.assertIn('WCPluginsMgr', manager)
+        self.assertIn('WeChatTextReplaceEditorController', manager)
+        self.assertIn('registerPluginControllerNow', manager)
+        self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
+        self.assertIn('@implementation WeChatTextReplaceEditorController', editor)
         self.assertIn('wechattextreplace_markInternalView(alert.view)', editor)
 
-    def test_both_runtime_hook_abi_checks_are_present(self):
+    def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
         self.assertIn('!wechattextreplace_methodHasSignature(drawMethod, @encode(void), drawArguments, 3)', source)
-        self.assertIn('!wechattextreplace_methodHasSignature(appearMethod, @encode(void), appearArguments, 3)', source)
         self.assertIn('@encode(CGRect)', source)
-        self.assertIn('@encode(BOOL)', source)
+        self.assertIn('method_copyArgumentType(method, index)', source)
 
     def test_save_alert_uses_weak_reference_without_cycle(self):
         source = EDITOR.read_text(encoding='utf-8')
@@ -70,7 +75,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         manifest = json.loads((ROOT / 'tweak.json').read_text(encoding='utf-8'))
         self.assertEqual(manifest['scheme'], 'trollfools')
         self.assertEqual(manifest['target_type'], 'dylib')
-        self.assertEqual(manifest['bundle'], 'com.tencent.xin')
+        self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['package'], 'com.minis.wechattextreplace')
 
 

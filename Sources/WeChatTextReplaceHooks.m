@@ -8,11 +8,8 @@
 #import <string.h>
 
 static IMP wechattextreplace_originalDrawTextInRect = NULL;
-static IMP wechattextreplace_originalViewDidAppear = NULL;
 static char wechattextreplace_internalViewKey;
-static char wechattextreplace_settingsButtonKey;
 static char wechattextreplace_drawingKey;
-static NSString * const wechattextreplace_settingsEntryIdentifier = @"com.minis.wechattextreplace.settings-entry";
 
 void wechattextreplace_markInternalView(UIView *view) {
     if (view != nil) {
@@ -61,62 +58,6 @@ static BOOL wechattextreplace_methodHasSignature(Method method, const char *retu
         free(actualArgument);
     }
     return matches;
-}
-
-static BOOL wechattextreplace_titleIsSettings(NSString *title) {
-    if (![title isKindOfClass:NSString.class]) {
-        return NO;
-    }
-    return [title isEqualToString:@"设置"] || [title isEqualToString:@"設定"] ||
-           [title caseInsensitiveCompare:@"Settings"] == NSOrderedSame;
-}
-
-static BOOL wechattextreplace_viewContainsSettingsTitle(UIView *view) {
-    if ([view isKindOfClass:UILabel.class] &&
-        wechattextreplace_titleIsSettings(((UILabel *)view).text)) {
-        return YES;
-    }
-    for (UIView *child in view.subviews) {
-        if (wechattextreplace_viewContainsSettingsTitle(child)) {
-            return YES;
-        }
-    }
-    return NO;
-}
-
-static BOOL wechattextreplace_isSettingsController(UIViewController *controller) {
-    NSString *title = controller.navigationItem.title ?: controller.title;
-    if ([title isKindOfClass:NSString.class] && title.length > 0) {
-        return wechattextreplace_titleIsSettings(title);
-    }
-    UIView *customTitle = controller.navigationItem.titleView;
-    return customTitle != nil && wechattextreplace_viewContainsSettingsTitle(customTitle);
-}
-
-static void wechattextreplace_addSettingsButton(UIViewController *controller) {
-    UINavigationItem *item = controller.navigationItem;
-    NSArray<UIBarButtonItem *> *currentItems = item.rightBarButtonItems;
-    NSMutableArray<UIBarButtonItem *> *items = currentItems != nil ? [currentItems mutableCopy] : [NSMutableArray array];
-    if (item.rightBarButtonItem != nil && ![items containsObject:item.rightBarButtonItem]) {
-        [items insertObject:item.rightBarButtonItem atIndex:0];
-    }
-    for (UIBarButtonItem *existing in items) {
-        if ([objc_getAssociatedObject(existing.customView, &wechattextreplace_settingsButtonKey) boolValue] ||
-            [existing.customView.accessibilityIdentifier isEqualToString:wechattextreplace_settingsEntryIdentifier]) {
-            return;
-        }
-    }
-
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.accessibilityIdentifier = wechattextreplace_settingsEntryIdentifier;
-    [button setTitle:@"文字替换" forState:UIControlStateNormal];
-    button.frame = CGRectMake(0.0, 0.0, 80.0, 32.0);
-    [button addTarget:controller action:@selector(wechattextreplace_openRuleEditor:)
-     forControlEvents:UIControlEventTouchUpInside];
-    wechattextreplace_markInternalView(button);
-    objc_setAssociatedObject(button, &wechattextreplace_settingsButtonKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    [items addObject:[[UIBarButtonItem alloc] initWithCustomView:button]];
-    item.rightBarButtonItems = items;
 }
 
 static void wechattextreplace_drawTextInRect(UILabel *label, SEL selector, CGRect rect) {
@@ -177,17 +118,6 @@ static void wechattextreplace_drawTextInRect(UILabel *label, SEL selector, CGRec
     }
 }
 
-static void wechattextreplace_viewDidAppear(UIViewController *controller, SEL selector, BOOL animated) {
-    void (*original)(UIViewController *, SEL, BOOL) = (void (*)(UIViewController *, SEL, BOOL))wechattextreplace_originalViewDidAppear;
-    if (original == NULL) {
-        return;
-    }
-    original(controller, selector, animated);
-    if ([NSThread isMainThread] && wechattextreplace_isSettingsController(controller)) {
-        wechattextreplace_addSettingsButton(controller);
-    }
-}
-
 static void wechattextreplace_refreshView(UIView *view) {
     if ([view isKindOfClass:UILabel.class] && !wechattextreplace_isInternalView(view)) {
         [view setNeedsDisplay];
@@ -227,43 +157,26 @@ BOOL wechattextreplace_installHooks(void) {
         return YES;
     }
 
-    Class labelClass = UILabel.class;
-    Class controllerClass = UIViewController.class;
     Method drawMethod = NULL;
-    Method appearMethod = NULL;
-    if (!wechattextreplace_methodIsDirectlyDeclared(labelClass, @selector(drawTextInRect:), &drawMethod) ||
-        !wechattextreplace_methodIsDirectlyDeclared(controllerClass, @selector(viewDidAppear:), &appearMethod)) {
+    if (!wechattextreplace_methodIsDirectlyDeclared(UILabel.class, @selector(drawTextInRect:), &drawMethod)) {
         return NO;
     }
 
     const char *drawArguments[] = {@encode(id), @encode(SEL), @encode(CGRect)};
-    const char *appearArguments[] = {@encode(id), @encode(SEL), @encode(BOOL)};
-    if (!wechattextreplace_methodHasSignature(drawMethod, @encode(void), drawArguments, 3) ||
-        !wechattextreplace_methodHasSignature(appearMethod, @encode(void), appearArguments, 3)) {
+    if (!wechattextreplace_methodHasSignature(drawMethod, @encode(void), drawArguments, 3)) {
         return NO;
     }
 
     IMP fallbackDraw = method_getImplementation(drawMethod);
-    IMP fallbackAppear = method_getImplementation(appearMethod);
-    if (fallbackDraw == NULL || fallbackAppear == NULL) {
+    if (fallbackDraw == NULL) {
         return NO;
     }
-
     IMP previousDraw = method_setImplementation(drawMethod, (IMP)wechattextreplace_drawTextInRect);
     if (previousDraw == NULL) {
         method_setImplementation(drawMethod, fallbackDraw);
         return NO;
     }
     wechattextreplace_originalDrawTextInRect = previousDraw;
-
-    IMP previousAppear = method_setImplementation(appearMethod, (IMP)wechattextreplace_viewDidAppear);
-    if (previousAppear == NULL) {
-        method_setImplementation(appearMethod, fallbackAppear);
-        method_setImplementation(drawMethod, previousDraw);
-        wechattextreplace_originalDrawTextInRect = NULL;
-        return NO;
-    }
-    wechattextreplace_originalViewDidAppear = previousAppear;
     installed = YES;
     return YES;
 }

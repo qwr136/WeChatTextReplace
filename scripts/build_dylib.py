@@ -13,7 +13,7 @@ NAME = 'WeChatTextReplace'
 IDENTIFIER = 'com.minis.wechattextreplace'
 SOURCE_FILES = ('Sources/WeChatTextReplaceEntry.m', 'Sources/WeChatTextReplaceRules.m',
                 'Sources/WeChatTextReplaceStore.m', 'Sources/WeChatTextReplaceEditor.m',
-                'Sources/WeChatTextReplaceHooks.m')
+                'Sources/WeChatTextReplaceHooks.m', 'Sources/WeChatTextReplacePluginManager.m')
 SDK_DIR = 'iPhoneOS16.5.sdk'
 TARGET = 'arm64-apple-ios15.0'
 

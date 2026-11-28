@@ -18,6 +18,7 @@ RULES_SOURCE = Path('Sources/WeChatTextReplaceRules.m')
 STORE_SOURCE = Path('Sources/WeChatTextReplaceStore.m')
 EDITOR_SOURCE = Path('Sources/WeChatTextReplaceEditor.m')
 HOOKS_SOURCE = Path('Sources/WeChatTextReplaceHooks.m')
+PLUGIN_MANAGER_SOURCE = Path('Sources/WeChatTextReplacePluginManager.m')
 
 
 class SourceContractTests(unittest.TestCase):
@@ -34,12 +35,12 @@ class SourceContractTests(unittest.TestCase):
                 (SOURCE, lambda src: '/*' + src + '*/', 'contains comments'),
                 (SOURCE, lambda src: src.replace('return;', ''), 'hard-guarded'),
                 (SOURCE, lambda src: src.replace('wechattextreplace_entry', 'other_entry'), 'hard-guarded'),
-                (SOURCE, lambda src: src.replace('@"com.tencent.xin"', '@"com.example.other"'), 'hard-guarded'),
+                (SOURCE, lambda src: src.replace('@"com.tencent.wx"', '@"com.example.other"'), 'hard-guarded'),
                 (SOURCE, lambda src: '#import <substrate.h>\n' + src, 'jailbreak header'),
                 (HOOKS_SOURCE, lambda src: src.replace('!wechattextreplace_methodHasSignature(drawMethod, @encode(void), drawArguments, 3)', 'YES'),
                  'drawTextInRect runtime ABI check is missing'),
-                (HOOKS_SOURCE, lambda src: src.replace('!wechattextreplace_methodHasSignature(appearMethod, @encode(void), appearArguments, 3)', 'YES'),
-                 'viewDidAppear runtime ABI check is missing'),
+                (PLUGIN_MANAGER_SOURCE, lambda src: src.replace('registerControllerWithTitle:version:controller:', 'unknownRegistrationSelector'),
+                 'plugin-manager registration contract is missing'),
                 (Path('scripts/build_dylib.py'), lambda src: src.replace('arm64-apple-ios', 'arm64e-apple-ios'), 'TARGET differs'),
                 (Path('scripts/build_dylib.py'), lambda src: src.replace("*SOURCE_FILES, '-o'", "*SOURCE_FILES, '-lsubstrate', '-o'"), 'Apple-only'),
                 (Path('build.sh'), lambda src: src.replace('\npython3 scripts/toolchain.py', '\n# python3 scripts/toolchain.py'), 'verify before'),
@@ -120,5 +121,6 @@ printf '%s\\n' "$stage" >> order
                               '-isysroot', str(sdk), '-dynamiclib', '-fobjc-arc', '-Oz', '-fvisibility=hidden',
                               '-Wall', '-Wextra', '-install_name', '@loader_path/WeChatTextReplace.dylib',
                               '-framework', 'Foundation', '-framework', 'UIKit', str(SOURCE), str(RULES_SOURCE),
-                              str(STORE_SOURCE), str(EDITOR_SOURCE), str(HOOKS_SOURCE), '-o'])
+                              str(STORE_SOURCE), str(EDITOR_SOURCE), str(HOOKS_SOURCE),
+                              str(PLUGIN_MANAGER_SOURCE), '-o'])
             self.assertEqual(verify_dylib(artifact, project=root)['architecture'], 'arm64')

@@ -70,8 +70,10 @@ jobs:
         run: python3 scripts/toolchain.py prepare
       - name: Verify actual host and SDK
         run: python3 scripts/toolchain.py verify --output reports/toolchain-verification.json
-      - name: Run native rule engine tests
+      - name: Run native rules and plugin-manager tests
         run: sh tests/run_rules_tests.sh
+      - name: Run native plugin manager runtime tests
+        run: sh tests/run_plugin_manager_tests.sh
       - name: Compile and sign
         run: ./build.sh
       - name: Verify dylib and save receipt

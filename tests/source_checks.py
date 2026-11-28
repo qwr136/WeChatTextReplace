@@ -31,9 +31,10 @@ def check_builder(project, name, domain, minimum, sdk):
         require(values.get(key) == value, 'builder %s differs from manifest' % key)
     inputs = values.get('SOURCE_FILES')
     required_sources = ('Sources/' + name + 'Rules.m', 'Sources/' + name + 'Store.m',
-                       'Sources/' + name + 'Editor.m', 'Sources/' + name + 'Hooks.m')
+                       'Sources/' + name + 'Editor.m', 'Sources/' + name + 'Hooks.m',
+                       'Sources/' + name + 'PluginManager.m')
     require(isinstance(inputs, (tuple, list)) and entry in inputs, 'builder lacks compileable named entry source')
-    require(all(path in inputs for path in required_sources), 'builder omits a required rule, store, editor or hook source')
+    require(all(path in inputs for path in required_sources), 'builder omits a required rule, store, editor, hook or manager source')
     for path in inputs:
         require(isinstance(path, str) and re.fullmatch(r'Sources/' + re.escape(name) + r'[A-Za-z0-9]*\.(?:m|mm|c|cc|cpp)', path),
                 'non-namespaced compiled source: ' + repr(path))
@@ -86,23 +87,36 @@ def check_hook_abi(project, name):
     require(start >= 0, 'missing namespaced Hook installer')
     install = code[start:]
     checks = (
-        (r'!\s*' + symbol + r'_methodIsDirectlyDeclared\(labelClass,\s*@selector\(drawTextInRect:\),\s*&drawMethod\)',
+        (r'!\s*' + symbol + r'_methodIsDirectlyDeclared\(UILabel\.class,\s*@selector\(drawTextInRect:\),\s*&drawMethod\)',
          'UILabel draw selector is not direct-method gated'),
-        (r'!\s*' + symbol + r'_methodIsDirectlyDeclared\(controllerClass,\s*@selector\(viewDidAppear:\),\s*&appearMethod\)',
-         'UIViewController lifecycle selector is not direct-method gated'),
         (r'const\s+char\s*\*drawArguments\[\]\s*=\s*\{\s*@encode\(id\),\s*@encode\(SEL\),\s*@encode\(CGRect\)\s*\}',
          'drawTextInRect ABI argument tuple is missing'),
-        (r'const\s+char\s*\*appearArguments\[\]\s*=\s*\{\s*@encode\(id\),\s*@encode\(SEL\),\s*@encode\(BOOL\)\s*\}',
-         'viewDidAppear ABI argument tuple is missing'),
         (r'!\s*' + symbol + r'_methodHasSignature\(drawMethod,\s*@encode\(void\),\s*drawArguments,\s*3\)',
          'drawTextInRect runtime ABI check is missing'),
-        (r'!\s*' + symbol + r'_methodHasSignature\(appearMethod,\s*@encode\(void\),\s*appearArguments,\s*3\)',
-         'viewDidAppear runtime ABI check is missing'),
     )
     for pattern, message in checks:
         require(re.search(pattern, install), message)
     require('method_getNumberOfArguments(method)' in code and 'method_copyReturnType(method)' in code and
             'method_copyArgumentType(method, index)' in code, 'runtime method ABI validator is incomplete')
+    require('viewDidAppear:' not in code and 'rightBarButtonItems' not in code,
+            'obsolete Settings navigation-bar entry hook remains')
+
+
+def check_plugin_manager_registration(project, name):
+    code = strip_comments((project / ('Sources/' + name + 'PluginManager.m')).read_text(encoding='utf-8'))
+    for token in ('WCPluginsMgr', 'sharedInstance',
+                  'registerControllerWithTitle:version:controller:',
+                  'wechattextreplace_editorClassName', 'wechattextreplace_registerPluginControllerNow',
+                  'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
+        require(token in code, 'plugin-manager registration contract is missing: ' + token)
+    require('wechattextreplace_displayName = @"微信文字替换"' in code and
+            'wechattextreplace_version = @"0.1"' in code,
+            'plugin-manager entry title/version differs from manifest')
+    require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
+            'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code,
+            'plugin-manager selectors are missing exact runtime ABI checks')
+    require('registerSwitchWithTitle:' not in code,
+            'text replacement must register its configuration controller, not only a switch')
 
 
 def check_project(project, meta):
@@ -129,7 +143,9 @@ def check_project(project, meta):
         sdk = meta.get('sdk_version')
         require(isinstance(sdk, str) and re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?', sdk), 'invalid manifest SDK version')
         for path in ('tweak.json', 'toolchain-lock.json', 'build.sh', 'tests/run_tests.py', 'tests/verify_dylib.py',
-                     'tests/WeChatTextReplaceRulesTests.m', 'tests/run_rules_tests.sh', 'tests/test_feature_contracts.py'):
+                     'tests/WeChatTextReplaceRulesTests.m', 'tests/WeChatTextReplacePluginManagerTests.m',
+                     'tests/WeChatTextReplacePluginManagerMissingTests.m', 'tests/run_rules_tests.sh',
+                     'tests/test_feature_contracts.py'):
             require((project / path).is_file(), 'required project file missing: ' + path)
         for path in ('control', 'Makefile', name + 'Build.mk', name + '.plist', name + 'Prefs', 'Hooks', 'layout'):
             require(not (project / path).exists(), 'jailbreak template file must not be present: ' + path)
@@ -140,14 +156,15 @@ def check_project(project, meta):
         check_builder(project, name, domain, minimum, sdk)
         check_guard(project, name, bundle)
         check_hook_abi(project, name)
+        check_plugin_manager_registration(project, name)
         workflow = project / '.github/workflows/build.yml'
         enabled = meta.get('github_actions')
         require(isinstance(enabled, bool) and workflow.is_file() == enabled, 'workflow presence differs from manifest')
         if enabled:
             text = '\n'.join(line for line in workflow.read_text(encoding='utf-8').splitlines()
                              if not line.lstrip().startswith('#'))
-            require('run: sh tests/run_rules_tests.sh' in text,
-                    'Actions must run the fixed-string rule engine tests')
+            require('sh tests/run_rules_tests.sh' in text and 'sh tests/run_plugin_manager_tests.sh' in text,
+                    'Actions must run rules and plugin-manager runtime tests')
             require(re.search(r'(?m)^\s*contents:\s*read\s*$', text) and not re.search(
                 r'(?im)\baction-gh-release@|\bcontents:\s*["\']?write\b|\bgh\s+release\b|\bgit\s+push\b|^\s+publish\s*:', text),
                 'TrollFools workflow may upload artifacts but not create releases')
