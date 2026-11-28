@@ -20,10 +20,10 @@ python3 tests/verify_dylib.py --project . artifacts/WeChatTextReplace.dylib
 
 `tests/source_checks.py` 提供纯静态接口 `check_project(project, meta) -> list[str]`，不执行项目命令。`tests/verify_dylib.py` 提供 `inspect_dylib(path, manifest=None) -> dict`，返回可 JSON 序列化的证据（含同一次读取计算的 `size`、`sha256`）；无效输入抛出 `ValueError` 或 `OSError`。给出 `--project` 时另外比对 `tweak.json` 中的名称、包名和部署版本；不使用 deb 版本字段。校验只针对此模板生成的单架构设备 dylib，依赖为显式 Apple 系统库/公开框架白名单。扩展需要其他公开框架时，同时审查 SDK install name、编译参数和白名单。CodeDirectory 页哈希不能证明来源或设备信任，源码回归也不代表 Mac 构建、TrollFools 注入或真机行为已验证。
 
-## 当前 0.5 回退候选（仅气泡子类 Hook 撤销）
+## 当前 0.5 回退候选（撤销气泡子类扩展）
 
 - 保留双版本 `com.tencent.xin`/`com.tencent.wx`、`WCPluginsMgr` 插件管理入口、规则编辑、双击添加和加号旁开关。
-- 移除 0.3/0.4 扩展的 UILabel 子类 IMP Hook、类扫描和延迟重扫；保留最初的 UILabel 基类显示替换，因此列表预览等基础 UILabel 路径仍可替换。
+- 移除 0.3/0.4 为会话气泡增加的 UILabel 子类专属 Hook、类扫描和延迟重扫；保留基础 UILabel 显示替换，列表预览仍可能替换。0.5 尚待 Actions 构建，当前没有回退版 dylib。
 - 不改聊天数据库、不改发送内容。会话气泡若需要子类专属绘制，回退后仍不会被替换；这是用户指定的源码回退范围。
-- 插件管理器版本升为 0.5，便于与现有0.4 dylib区分。当前未构建；待源码测试、arm64 编译和 Actions 验包。
+- 插件管理器版本升至0.5；本地回归和 arm64 编译完成后需再触发 Actions，真机未验证。不得用旧0.4包冒充本回退候选。
 - 旧 0.4 候选记录：Actions run `46163896801`，SHA-256 `20ccd1296b88a0c8da4f5742e31f0e0ac913bc037ba8fae731066df916716b42`。不要把旧0.4包冒充本回退候选。
