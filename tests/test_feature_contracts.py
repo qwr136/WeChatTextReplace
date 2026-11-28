@@ -15,7 +15,9 @@ class DisplayOnlyContracts(unittest.TestCase):
         source = HOOKS.read_text(encoding='utf-8')
         manager = (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8')
         self.assertIn('@selector(drawTextInRect:)', source)
-        self.assertNotIn('@selector(viewDidAppear:)', source)
+        self.assertIn('@selector(viewDidAppear:)', source)
+        self.assertIn('wechattextreplace_scanLoadedLabelSubclasses(NO)', source)
+        self.assertIn('wechattextreplace_originalViewDidAppear', source)
         self.assertNotIn('rightBarButtonItems', source)
         self.assertNotIn('CMessageMgr', source)
         self.assertNotIn('sendMessage', source)
@@ -50,7 +52,7 @@ class DisplayOnlyContracts(unittest.TestCase):
     def test_draw_replacement_is_temporary_and_restored(self):
         source = HOOKS.read_text(encoding='utf-8')
         start = source.index('static void wechattextreplace_drawLabelWithOriginal(')
-        end = source.index('static char wechattextreplace_doubleTapDelegateKey', start)
+        end = source.index('static void wechattextreplace_viewDidAppear(', start)
         draw_hook = source[start:end]
         self.assertIn('wechattextreplace_isInternalView(label)', draw_hook)
         self.assertIn('[NSThread isMainThread]', draw_hook)
@@ -105,12 +107,12 @@ class DisplayOnlyContracts(unittest.TestCase):
         end = hooks.index('- (void)wechattextreplace_handleDoubleTap:', start)
         self.assertIn('wechattextreplace_quickAddEnabled', hooks[start:end])
         draw_start = hooks.index('static void wechattextreplace_drawLabelWithOriginal(')
-        draw_end = hooks.index('static char wechattextreplace_doubleTapDelegateKey', draw_start)
+        draw_end = hooks.index('static void wechattextreplace_viewDidAppear(', draw_start)
         self.assertNotIn('wechattextreplace_quickAddEnabled', hooks[draw_start:draw_end])
         self.assertIn('rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:quickAddControl]', editor)
         self.assertIn('initWithArrangedSubviews:@[addRuleButton, quickAddLabel, quickAddSwitch]', editor)
         self.assertIn('setImage:[UIImage systemImageNamed:@"plus"]', editor)
-        self.assertIn('wechattextreplace_version = @"0.3"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.4"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -140,7 +142,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.3')
+        self.assertEqual(manifest['version'], '0.4')
 
 
 if __name__ == '__main__':

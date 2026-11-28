@@ -102,8 +102,14 @@ def check_hook_abi(project, name):
          'drawTextInRect runtime ABI check is missing'),
         (symbol + r'_installDrawHookForClass\(UILabel\.class,\s*YES\)',
          'base UILabel draw Hook is not required'),
-        (r'objc_getClassList\(classes,\s*capacity\)',
-         'loaded UILabel subclasses are not scanned for draw overrides'),
+        (symbol + r'_methodIsDirectlyDeclared\(UIViewController\.class,\s*@selector\(viewDidAppear:\),\s*&appearMethod\)',
+         'viewDidAppear rescan hook is not direct-method gated'),
+        (r'const\s+char\s*\*appearArguments\[\]\s*=\s*\{\s*@encode\(id\),\s*@encode\(SEL\),\s*@encode\(BOOL\)\s*\}',
+         'viewDidAppear ABI argument tuple is missing'),
+        (symbol + r'_methodHasSignature\(appearMethod,\s*@encode\(void\),\s*appearArguments,\s*3\)',
+         'viewDidAppear runtime ABI check is missing'),
+        (symbol + r'_scanLoadedLabelSubclasses\(NO\)',
+         'late UILabel subclasses are not rescanned'),
         (r'imp_implementationWithBlock\(\^\(__unsafe_unretained UILabel \*label, CGRect rect\)',
          'per-class draw IMP forwarding block is missing'),
         (r'cls\s*!=\s*UILabel\.class\s*&&\s*' + symbol + r'_isLabelSubclass\(cls\)',
@@ -113,8 +119,9 @@ def check_hook_abi(project, name):
         require(re.search(pattern, code), message)
     require('method_getNumberOfArguments(method)' in code and 'method_copyReturnType(method)' in code and
             'method_copyArgumentType(method, index)' in code, 'runtime method ABI validator is incomplete')
-    require('viewDidAppear:' not in code and 'rightBarButtonItems' not in code,
-            'obsolete Settings navigation-bar entry hook remains')
+    require('wechattextreplace_originalViewDidAppear = originalAppearance' in code and
+            'original(controller, selector, animated);' in code,
+            'viewDidAppear hook must retain and forward the original IMP')
 
 
 def check_plugin_manager_registration(project, name):
@@ -125,7 +132,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.3"' in code,
+            'wechattextreplace_version = @"0.4"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and

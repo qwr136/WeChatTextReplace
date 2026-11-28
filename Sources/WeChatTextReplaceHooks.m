@@ -8,8 +8,12 @@
 #import <string.h>
 
 static NSMutableSet<NSString *> *wechattextreplace_hookedLabelClasses;
+static IMP wechattextreplace_originalViewDidAppear = NULL;
+static int wechattextreplace_lastScannedLabelClassCount = 0;
+static dispatch_once_t wechattextreplace_labelScanObserverOnce;
 static char wechattextreplace_internalViewKey;
 static char wechattextreplace_drawingKey;
+static BOOL wechattextreplace_scanLoadedLabelSubclasses(BOOL force);
 
 void wechattextreplace_markInternalView(UIView *view) {
     if (view != nil) {
@@ -116,6 +120,18 @@ static void wechattextreplace_drawLabelWithOriginal(UILabel *label, SEL selector
             label.text = originalText;
         }
         objc_setAssociatedObject(label, &wechattextreplace_drawingKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+}
+
+static void wechattextreplace_viewDidAppear(UIViewController *controller, SEL selector, BOOL animated) {
+    void (*original)(UIViewController *, SEL, BOOL) =
+        (void (*)(UIViewController *, SEL, BOOL))wechattextreplace_originalViewDidAppear;
+    if (original == NULL) {
+        return;
+    }
+    original(controller, selector, animated);
+    if ([NSThread isMainThread]) {
+        (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
     }
 }
 
@@ -357,21 +373,23 @@ static BOOL wechattextreplace_installDrawHookForClass(Class cls, BOOL required) 
     return YES;
 }
 
-BOOL wechattextreplace_installHooks(void) {
-    static BOOL installed = NO;
-    if (installed) {
+static BOOL wechattextreplace_scanLoadedLabelSubclasses(BOOL force) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            (void)wechattextreplace_scanLoadedLabelSubclasses(force);
+        });
         return YES;
     }
 
-    wechattextreplace_hookedLabelClasses = [NSMutableSet set];
-    if (!wechattextreplace_installDrawHookForClass(UILabel.class, YES)) {
+    int requestedCapacity = objc_getClassList(NULL, 0);
+    if (requestedCapacity <= 0) {
         return NO;
+    }
+    if (!force && requestedCapacity <= wechattextreplace_lastScannedLabelClassCount) {
+        return YES;
     }
 
-    int capacity = objc_getClassList(NULL, 0);
-    if (capacity <= 0) {
-        return NO;
-    }
+    int capacity = requestedCapacity;
     Class *classes = (Class *)calloc((size_t)capacity, sizeof(Class));
     if (classes == NULL) {
         return NO;
@@ -379,7 +397,7 @@ BOOL wechattextreplace_installHooks(void) {
 
     int classCount = 0;
     BOOL classListStable = NO;
-    for (NSUInteger attempt = 0; attempt < 4; attempt += 1) {
+    for (NSUInteger attempt = 0; attempt < 8; attempt += 1) {
         classCount = objc_getClassList(classes, capacity);
         if (classCount < 0) {
             free(classes);
@@ -390,14 +408,13 @@ BOOL wechattextreplace_installHooks(void) {
             break;
         }
 
-        int requiredCapacity = classCount;
-        Class *expanded = (Class *)realloc(classes, (size_t)requiredCapacity * sizeof(Class));
+        Class *expanded = (Class *)realloc(classes, (size_t)classCount * sizeof(Class));
         if (expanded == NULL) {
             free(classes);
             return NO;
         }
         classes = expanded;
-        capacity = requiredCapacity;
+        capacity = classCount;
     }
     if (!classListStable || classCount > capacity) {
         free(classes);
@@ -411,6 +428,55 @@ BOOL wechattextreplace_installHooks(void) {
         }
     }
     free(classes);
+    wechattextreplace_lastScannedLabelClassCount = classCount;
+    return YES;
+}
+
+static void wechattextreplace_installLabelScanObservers(void) {
+    dispatch_once(&wechattextreplace_labelScanObserverOnce, ^{
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserverForName:UIApplicationDidBecomeActiveNotification
+                            object:nil
+                             queue:NSOperationQueue.mainQueue
+                        usingBlock:^(__unused NSNotification *notification) {
+            (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
+        }];
+        [center addObserverForName:UIWindowDidBecomeVisibleNotification
+                            object:nil
+                             queue:NSOperationQueue.mainQueue
+                        usingBlock:^(__unused NSNotification *notification) {
+            (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
+        }];
+    });
+}
+
+BOOL wechattextreplace_installHooks(void) {
+    static BOOL installed = NO;
+    if (installed) {
+        (void)wechattextreplace_scanLoadedLabelSubclasses(NO);
+        return YES;
+    }
+
+    wechattextreplace_hookedLabelClasses = [NSMutableSet set];
+    if (!wechattextreplace_installDrawHookForClass(UILabel.class, YES)) {
+        return NO;
+    }
+
+    Method appearMethod = NULL;
+    if (wechattextreplace_methodIsDirectlyDeclared(UIViewController.class,
+                                                   @selector(viewDidAppear:), &appearMethod)) {
+        const char *appearArguments[] = {@encode(id), @encode(SEL), @encode(BOOL)};
+        if (wechattextreplace_methodHasSignature(appearMethod, @encode(void), appearArguments, 3)) {
+            IMP originalAppearance = method_setImplementation(appearMethod,
+                                                               (IMP)wechattextreplace_viewDidAppear);
+            if (originalAppearance != NULL) {
+                wechattextreplace_originalViewDidAppear = originalAppearance;
+            }
+        }
+    }
+
+    (void)wechattextreplace_scanLoadedLabelSubclasses(YES);
+    wechattextreplace_installLabelScanObservers();
     installed = YES;
     return YES;
 }
