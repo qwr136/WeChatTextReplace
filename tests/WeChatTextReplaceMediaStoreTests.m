@@ -61,8 +61,10 @@ static NSURL *wechattextreplace_storeTestDirectory(NSURL *root) {
 }
 
 static WeChatTextReplaceMediaStore *wechattextreplace_storeCreate(NSURL *root) {
-    return [[WeChatTextReplaceMediaStore alloc] wechattextreplace_initWithDirectory:
-        wechattextreplace_storeTestDirectory(root)];
+    NSURL *directory = wechattextreplace_storeTestDirectory(root);
+    WeChatTextReplaceMediaStore *store = [[WeChatTextReplaceMediaStore alloc] wechattextreplace_initWithDirectory:directory];
+    if (!store) fprintf(stderr, "    store init failed root=%s path=%s\\n", root.path.UTF8String, directory.path.UTF8String);
+    return store;
 }
 
 static NSURL *wechattextreplace_storeManifestURL(NSURL *root) {
