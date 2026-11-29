@@ -22,6 +22,14 @@ static void wechattextreplace_longPressDiagnostic(NSString *stage) {
     [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_recordLongPressDiagnosticStage:stage];
 }
 
+static NSString *wechattextreplace_longPressClassCode(id object) {
+    if (object == nil) return @"nil";
+    NSString *name = NSStringFromClass(object_getClass(object));
+    if (name.length > 20) name = [name substringToIndex:20];
+    return [[name componentsSeparatedByCharactersInSet:
+        [[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
+}
+
 @interface WeChatTextReplaceLongPressDelegate : NSObject <UIGestureRecognizerDelegate>
 - (void)wechattextreplace_handleLongPress:(UILongPressGestureRecognizer *)recognizer;
 @end
@@ -111,8 +119,13 @@ static UILabel *wechattextreplace_findTextLabelInView(UIView *view, CGPoint wind
             continue;
         }
         UILabel *label = wechattextreplace_findTextLabelInView(child, windowPoint);
-        // The frontmost view under the finger may obscure a label behind it.
-        return label;
+        if (label != nil) return label;
+        // A transparent front sibling may be a wrapper; continue searching lower siblings.
+        UIColor *background = child.backgroundColor;
+        if ([child isKindOfClass:UIControl.class] ||
+            (background != nil && CGColorGetAlpha(background.CGColor) >= 0.98) || child.layer.opaque) {
+            return nil;
+        }
     }
     return nil;
 }
@@ -165,19 +178,34 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
         wechattextreplace_longPressDiagnostic(@"switch_disabled");
         return NO;
     }
-    if (touch.window == nil || !touch.window.isKeyWindow || touch.window.windowLevel != UIWindowLevelNormal ||
-        touch.view == nil || wechattextreplace_isInternalView(touch.view) ||
-        [touch.view isKindOfClass:UIControl.class] || [touch.view isKindOfClass:UITextField.class] ||
-        [touch.view isKindOfClass:UITextView.class] ||
-        wechattextreplace_longPressExcludedResponderChain(touch.view)) {
-        wechattextreplace_longPressDiagnostic(@"touch_rejected_initial_filter");
+    if (touch.window == nil || !touch.window.isKeyWindow || touch.window.windowLevel != UIWindowLevelNormal) {
+        wechattextreplace_longPressDiagnostic(@"filter_window");
+        return NO;
+    }
+    if (touch.view == nil) {
+        wechattextreplace_longPressDiagnostic(@"filter_nil_view");
+        return NO;
+    }
+    if (wechattextreplace_isInternalView(touch.view)) {
+        wechattextreplace_longPressDiagnostic(@"filter_internal_view");
+        return NO;
+    }
+    if ([touch.view isKindOfClass:UIControl.class] || [touch.view isKindOfClass:UITextField.class] ||
+        [touch.view isKindOfClass:UITextView.class]) {
+        NSString *stage = [NSString stringWithFormat:@"filter_control_%@", wechattextreplace_longPressClassCode(touch.view)];
+        wechattextreplace_longPressDiagnostic(stage);
+        return NO;
+    }
+    if (wechattextreplace_longPressExcludedResponderChain(touch.view)) {
+        wechattextreplace_longPressDiagnostic(@"filter_chat_context");
         return NO;
     }
     CGPoint point = [touch locationInView:touch.window];
     UILabel *label = wechattextreplace_findTextLabelInView(touch.window, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
-        wechattextreplace_longPressDiagnostic(@"touch_rejected_no_label");
+        NSString *stage = [NSString stringWithFormat:@"miss_touch_%@", wechattextreplace_longPressClassCode(touch.view)];
+        wechattextreplace_longPressDiagnostic(stage);
         return NO;
     }
     wechattextreplace_longPressDiagnostic(@"touch_text_candidate");

@@ -136,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.73"' in code,
+            'wechattextreplace_version = @"0.74"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -200,6 +200,9 @@ def check_long_press_add_contract(project, name):
             'long-press original text must be editable and saved only as a rule')
     require('wechattextreplace_installLongPressGestures();' in entry,
             'entry does not install the independent long-press recognizer')
+    require('if (label != nil) return label;' in hooks and 'child.layer.opaque' in hooks and
+            'filter_chat_context' in hooks and 'miss_touch_%@' in hooks,
+            'text traversal must continue through transparent wrappers and expose safe class diagnostics')
     require('com.minis.wechattextreplace.long-press-diagnostic-stages' in store and
             'wechattextreplace_recordLongPressDiagnosticStage:' in store and
             'wechattextreplace_longPressDiagnosticStages' in store and
