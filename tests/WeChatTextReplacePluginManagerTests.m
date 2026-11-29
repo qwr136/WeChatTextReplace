@@ -78,7 +78,7 @@ int main(void) {
             return 1;
         }
         if (![wechattextreplace_testTitle isEqualToString:@"微信文字替换"] ||
-            ![wechattextreplace_testVersion isEqualToString:@"0.71"] ||
+            ![wechattextreplace_testVersion isEqualToString:@"0.72"] ||
             ![wechattextreplace_testController isEqualToString:@"WeChatTextReplaceSettingsController"] ||
             wechattextreplace_testRegistrationCount != 1) {
             fputs("FAIL: manager registration metadata mismatch\n", stderr);

@@ -3,6 +3,7 @@
 
 NSNotificationName const WeChatTextReplaceLongPressAddEnabledDidChangeNotification = @"com.minis.wechattextreplace.long-press-add-enabled-changed";
 static NSString * const wechattextreplace_longPressAddEnabledDefaultsKey = @"com.minis.wechattextreplace.long-press-add-enabled";
+static NSString * const wechattextreplace_longPressDiagnosticDefaultsKey = @"com.minis.wechattextreplace.long-press-diagnostic-stages";
 static NSString * const wechattextreplace_rulesDefaultsKey = @"com.minis.wechattextreplace.rules";
 static NSString * const wechattextreplace_quickAddEnabledDefaultsKey = @"com.minis.wechattextreplace.quick-add-enabled";
 static NSUInteger const wechattextreplace_maximumRuleCount = 100;
@@ -105,6 +106,29 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
 - (BOOL)wechattextreplace_longPressAddEnabled {
     id value = [[NSUserDefaults standardUserDefaults] objectForKey:wechattextreplace_longPressAddEnabledDefaultsKey];
     return [value isKindOfClass:NSNumber.class] && [value boolValue];
+}
+
+- (void)wechattextreplace_recordLongPressDiagnosticStage:(NSString *)stage {
+    if (stage.length == 0 || stage.length > 64) return;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    @synchronized (self) {
+        id stored = [defaults objectForKey:wechattextreplace_longPressDiagnosticDefaultsKey];
+        NSMutableArray<NSString *> *stages = [stored isKindOfClass:NSArray.class]
+            ? [stored mutableCopy] : [NSMutableArray array];
+        [stages addObject:[NSString stringWithFormat:@"%.3f %@", NSDate.date.timeIntervalSince1970, stage]];
+        if (stages.count > 32) [stages removeObjectsInRange:NSMakeRange(0, stages.count - 32)];
+        [defaults setObject:[stages copy] forKey:wechattextreplace_longPressDiagnosticDefaultsKey];
+    }
+}
+
+- (NSArray<NSString *> *)wechattextreplace_longPressDiagnosticStages {
+    id stored = [NSUserDefaults.standardUserDefaults objectForKey:wechattextreplace_longPressDiagnosticDefaultsKey];
+    if (![stored isKindOfClass:NSArray.class]) return @[];
+    NSMutableArray<NSString *> *stages = [NSMutableArray array];
+    for (id item in stored) {
+        if ([item isKindOfClass:NSString.class] && [item length] <= 96) [stages addObject:item];
+    }
+    return [stages copy];
 }
 
 - (void)wechattextreplace_setLongPressAddEnabled:(BOOL)enabled {

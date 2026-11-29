@@ -105,10 +105,11 @@ static NSInteger const wechattextreplace_longPressSwitchTag = 602;
 }
 
 - (void)wechattextreplace_copyLongPressDiagnostic {
-    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-    NSString *path = [paths.firstObject stringByAppendingPathComponent:@"WeChatTextReplace-longpress.log"];
-    NSString *diagnostic = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    if (diagnostic.length == 0) diagnostic = @"无诊断记录：长按手势可能未安装或尚未触发。";
+    NSArray<NSString *> *stages = [[WeChatTextReplaceStore wechattextreplace_sharedStore]
+        wechattextreplace_longPressDiagnosticStages];
+    NSString *diagnostic = stages.count > 0
+        ? [stages componentsJoinedByString:@"\n"]
+        : @"无诊断阶段记录：可能未启动插件，或安装入口未执行。";
     UIPasteboard.generalPasteboard.string = diagnostic;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"诊断已复制" message:@"请将剪贴板内容发给开发者；记录不含你长按的文字。" preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];

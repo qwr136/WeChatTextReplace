@@ -10,25 +10,16 @@ static char wechattextreplace_longPressInstalledKey;
 static dispatch_once_t wechattextreplace_longPressObserverOnce;
 
 static void wechattextreplace_longPressDiagnostic(NSString *stage) {
-    @autoreleasepool {
-        static NSMutableDictionary<NSString *, NSNumber *> *lastStageTimes;
-        NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-        @synchronized ([NSObject class]) {
-            if (lastStageTimes == nil) lastStageTimes = [NSMutableDictionary dictionary];
-            NSNumber *last = lastStageTimes[stage];
-            if (last != nil && now - last.doubleValue < 0.5) return;
-            lastStageTimes[stage] = @(now);
-        }
-        NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-        NSString *documents = paths.firstObject;
-        if (documents.length == 0 || stage.length == 0) return;
-        NSString *path = [documents stringByAppendingPathComponent:@"WeChatTextReplace-longpress.log"];
-        NSString *previous = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-        if (previous.length > 12000) previous = @"";
-        NSString *line = [NSString stringWithFormat:@"%0.3f %@\\n", now, stage];
-        NSString *updated = [previous stringByAppendingString:line];
-        [updated writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    if (stage.length == 0 || stage.length > 64) return;
+    static NSMutableDictionary<NSString *, NSNumber *> *lastStageTimes;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    @synchronized ([NSObject class]) {
+        if (lastStageTimes == nil) lastStageTimes = [NSMutableDictionary dictionary];
+        NSNumber *last = lastStageTimes[stage];
+        if (last != nil && now - last.doubleValue < 0.5) return;
+        lastStageTimes[stage] = @(now);
     }
+    [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_recordLongPressDiagnosticStage:stage];
 }
 
 @interface WeChatTextReplaceLongPressDelegate : NSObject <UIGestureRecognizerDelegate>

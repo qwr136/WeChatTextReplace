@@ -12,6 +12,8 @@ FOUNDATION_EXPORT NSNotificationName const WeChatTextReplaceLongPressAddEnabledD
 - (void)wechattextreplace_setQuickAddEnabled:(BOOL)enabled;
 - (BOOL)wechattextreplace_longPressAddEnabled;
 - (void)wechattextreplace_setLongPressAddEnabled:(BOOL)enabled;
+- (void)wechattextreplace_recordLongPressDiagnosticStage:(NSString *)stage;
+- (NSArray<NSString *> *)wechattextreplace_longPressDiagnosticStages;
 @end
 
 NS_ASSUME_NONNULL_END
