@@ -872,6 +872,56 @@ static void WeChatTextReplaceRunNavigationRoleTests(UIWindow *window) {
     }
 }
 
+// Public-getter test double: real UIKit hierarchy/UILabel, independently controlled
+// title content and visibility. Native UIButton positive cases below remain unchanged.
+@interface WeChatTextReplaceControlledTitleButton : UIButton
+@property(nonatomic, strong) UILabel *wechattextreplace_fixtureLabel;
+@property(nonatomic, copy) NSString *wechattextreplace_fixtureTitle;
+@end
+@implementation WeChatTextReplaceControlledTitleButton
+- (UILabel *)titleLabel { return self.wechattextreplace_fixtureLabel ?: [super titleLabel]; }
+- (NSString *)currentTitle { return self.wechattextreplace_fixtureTitle; }
+- (NSAttributedString *)currentAttributedTitle { return nil; }
+- (void)layoutSubviews { /* Explicit fixture geometry; no UIKit title synchronization. */ }
+@end
+static UIButton *WeChatTextReplaceControlledButton(UIView *parent) {
+    WeChatTextReplaceControlledTitleButton *b = [[WeChatTextReplaceControlledTitleButton alloc] initWithFrame:CGRectMake(30, 40, 260, 80)];
+    b.wechattextreplace_fixtureTitle = @"fixture-title";
+    b.wechattextreplace_fixtureLabel = [[UILabel alloc] initWithFrame:CGRectMake(30, 20, 200, 40)];
+    b.wechattextreplace_fixtureLabel.text = b.wechattextreplace_fixtureTitle;
+    [b addSubview:b.wechattextreplace_fixtureLabel]; [parent addSubview:b];
+    return b;
+}
+static NSMutableArray<NSString *> *WeChatTextReplaceFixtureObservations;
+static NSString *WeChatTextReplaceTitleSnapshot(UILabel *label, NSString *expected) {
+    NSString *visible = label.attributedText != nil ? label.attributedText.string : label.text;
+    return [NSString stringWithFormat:@"label=%p match=%d hidden=%d", (__bridge void *)label,
+        [visible isEqualToString:expected], label.hidden];
+}
+static NSString *WeChatTextReplaceProbeTitleGetters(UIButton *b, UILabel *held, NSString *expected, NSString *mode) {
+    NSString *before = WeChatTextReplaceTitleSnapshot(held, expected);
+    UILabel *fetched = b.titleLabel;
+    NSString *afterLabel = WeChatTextReplaceTitleSnapshot(held, expected);
+    NSString *fetchedState = WeChatTextReplaceTitleSnapshot(fetched, expected);
+    NSString *current = b.currentTitle;
+    NSString *afterCurrent = WeChatTextReplaceTitleSnapshot(held, current);
+    NSString *detail = [NSString stringWithFormat:@"mode=%@ before{%@} afterTitleLabel{%@} fetched{%@} afterCurrentTitle{%@} getterLabel=%p same=%d currentSame=%d enabled=%d buttonHidden=%d ancestorHidden=%d",
+        mode, before, afterLabel, fetchedState, afterCurrent, (__bridge void *)fetched, fetched == held,
+        [current isEqualToString:expected], b.enabled, b.hidden, b.superview.hidden];
+    if (WeChatTextReplaceFixtureObservations == nil) WeChatTextReplaceFixtureObservations = [NSMutableArray array];
+    [WeChatTextReplaceFixtureObservations addObject:detail];
+    NSLog(@"WeChatTextReplace fixture_getters %@", detail); // identities/booleans only; never title text.
+    return detail;
+}
+static void WeChatTextReplaceRejectButtonMode(WeChatTextReplaceLongPressRecognizer *r, UIButton *b,
+    UIView *touch, CGPoint point, NSString *mode, UILabel *held, NSString *expected) {
+    NSString *detail = WeChatTextReplaceProbeTitleGetters(b, held, expected, mode);
+    @try { WeChatTextReplaceRejectRoleTouch(r, touch, point); }
+    @catch (NSException *e) {
+        [NSException raise:e.name format:@"%@; %@; afterDelegate{%@}", e.reason, detail,
+            WeChatTextReplaceTitleSnapshot(held, expected)];
+    }
+}
 static UIButton *WeChatTextReplaceMakeButton(UIView *root) {
     UIView *holder = [[UIView alloc] initWithFrame:root.bounds];
     [root addSubview:holder];
@@ -893,7 +943,55 @@ static void WeChatTextReplaceButtonRoleCase(UIWindow *window, NSString *name,
         @finally { r.wechattextreplace_traceSink = nil; [window removeGestureRecognizer:r]; }
     });
 }
+@interface WeChatTextReplaceShouldBeginProbe : WeChatTextReplaceLongPressRecognizer
+@property(nonatomic) BOOL wechattextreplace_forceDisabled;
+@property(nonatomic) NSUInteger wechattextreplace_locationReads;
+@end
+@implementation WeChatTextReplaceShouldBeginProbe
+- (BOOL)isEnabled { return !self.wechattextreplace_forceDisabled && [super isEnabled]; }
+- (CGPoint)locationInView:(UIView *)view {
+    self.wechattextreplace_locationReads++;
+    return [super locationInView:view];
+}
+@end
 static void WeChatTextReplaceRunButtonRoleTests(UIWindow *window) {
+    for (NSString *mode in @[@"recognizer_disabled", @"switch_off"]) {
+        WeChatTextReplaceCase(window, [@"role_button_should_begin_early_rejects_" stringByAppendingString:mode], ^(UIView *root) {
+            UIButton *b = WeChatTextReplaceMakeButton(root);
+            WeChatTextReplaceShouldBeginProbe *r = [[WeChatTextReplaceShouldBeginProbe alloc] initWithTarget:nil action:NULL];
+            r.cancelsTouchesInView = NO; [window addGestureRecognizer:r];
+            @try {
+                WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, b, WeChatTextReplaceRolePoint(b.titleLabel));
+                WeChatTextReplaceRequire(c.wechattextreplace_roleKind == 3 && r.enabled, @"Guard fixture must first bind enabled role3");
+                UIGestureRecognizerState before = r.state;
+                if ([mode isEqual:@"recognizer_disabled"]) r.wechattextreplace_forceDisabled = YES;
+                else WeChatTextReplaceTestEnabled = NO;
+                WeChatTextReplaceLongPressDelegate *delegate = [WeChatTextReplaceLongPressDelegate new];
+                WeChatTextReplaceRequire(![delegate gestureRecognizerShouldBegin:r],
+                    [NSString stringWithFormat:@"mode=%@ shouldBegin must reject", mode]);
+                WeChatTextReplaceRequire(r.state == before && r.wechattextreplace_candidate == c && r.wechattextreplace_locationReads == 0,
+                    [NSString stringWithFormat:@"mode=%@ must return before location/revalidation without mutating recognizer state or candidate", mode]);
+            } @finally { r.wechattextreplace_traceSink = nil; [window removeGestureRecognizer:r]; }
+        });
+    }
+    WeChatTextReplaceCase(window, @"diagnostic_sink_stale_generation_refreshes_block", ^(UIView *root) {
+        (void)root;
+        NSUInteger originalGeneration = wechattextreplace_diagnosticGeneration;
+        WeChatTextReplaceLongPressRecognizer *r = [[WeChatTextReplaceLongPressRecognizer alloc] initWithTarget:nil action:NULL];
+        @try {
+            WeChatTextReplaceTestDiagnosticEnabled = YES;
+            wechattextreplace_configureDiagnosticSink(r);
+            id oldBlock = r.wechattextreplace_traceSink;
+            WeChatTextReplaceRequire(oldBlock != nil, @"Enabled diagnostics must install an initial sink");
+            wechattextreplace_configureDiagnosticSink(r);
+            WeChatTextReplaceRequire(r.wechattextreplace_traceSink == oldBlock, @"Same generation must preserve sink identity");
+            ++wechattextreplace_diagnosticGeneration;
+            wechattextreplace_configureDiagnosticSink(r);
+            WeChatTextReplaceRequire(r.wechattextreplace_traceSink != nil && r.wechattextreplace_traceSink != oldBlock &&
+                [objc_getAssociatedObject(r, &wechattextreplace_sinkGenerationKey) unsignedIntegerValue] == wechattextreplace_diagnosticGeneration,
+                @"Stale nonnil sink must be replaced with a new block capturing the current generation");
+        } @finally { r.wechattextreplace_traceSink = nil; wechattextreplace_diagnosticGeneration = originalGeneration; }
+    });
     WeChatTextReplaceButtonRoleCase(window, @"role_button_current_title_identity_admits_button_and_label",
         ^(UIView *root, UIButton *b, WeChatTextReplaceLongPressRecognizer *r) {
         (void)root;
@@ -927,15 +1025,31 @@ static void WeChatTextReplaceRunButtonRoleTests(UIWindow *window) {
         CGPoint p = WeChatTextReplaceRolePoint(extra);
         WeChatTextReplaceRequire(!CGRectContainsPoint(b.titleLabel.bounds, [b.titleLabel convertPoint:p fromView:window]),
             @"Extra MMUIButton label must lie outside the actual title label");
-        WeChatTextReplaceRejectRoleTouch(r, extra, p);
-        WeChatTextReplaceRequire(!r.cancelsTouchesInView, @"Rejected extra label must not cancel native taps");
+        WeChatTextReplaceRejectButtonMode(r, b, extra, p, @"extra_label_off_title", b.titleLabel, b.currentTitle);
+        WeChatTextReplaceRequire(!r.cancelsTouchesInView, @"mode=extra_label_off_title rejected extra label must not cancel native taps");
         extra.frame = b.titleLabel.frame;
         WeChatTextReplaceLabelRole *role = wechattextreplace_roleAtPoint(extra, WeChatTextReplaceRolePoint(extra));
         WeChatTextReplaceRequire(role == nil || role.wechattextreplace_label == b.titleLabel,
             @"Matching extra text must never be selected instead of titleLabel identity");
         [extra removeFromSuperview];
-        b.titleLabel.attributedText = nil; b.titleLabel.text = @"不是当前标题";
-        WeChatTextReplaceRejectRoleTouch(r, b, WeChatTextReplaceRolePoint(b.titleLabel));
+        UILabel *nativeLabel = b.titleLabel;
+        NSString *nativeTitle = b.currentTitle;
+        nativeLabel.attributedText = nil; nativeLabel.text = @"fixture-mismatch";
+        WeChatTextReplaceProbeTitleGetters(b, nativeLabel, nativeTitle, @"native_mismatch_observation");
+        // The native probe is evidence, not an assumption about getter side effects.
+        // Keep the mismatch rejection unconditional on a stable public-getter fixture.
+        b.hidden = YES;
+        UIButton *controlled = WeChatTextReplaceControlledButton(root);
+        UILabel *held = controlled.titleLabel;
+        NSString *expected = controlled.currentTitle;
+        CGPoint cp = WeChatTextReplaceRolePoint(held);
+        WeChatTextReplaceLongPressCandidate *positive = WeChatTextReplaceAdmitCandidate(r, controlled, cp);
+        WeChatTextReplaceAssertBoundRole(r, positive, held, controlled, held, 3, cp);
+        [r reset]; r.cancelsTouchesInView = NO;
+        held.text = @"fixture-mismatch";
+        WeChatTextReplaceRejectButtonMode(r, controlled, controlled, cp, @"controlled_title_mismatch", held, expected);
+        WeChatTextReplaceRequire(![held.text isEqualToString:controlled.currentTitle],
+            @"mode=controlled_title_mismatch must remain mismatched after admission getters");
     });
     WeChatTextReplaceCase(window, @"role_button_generic_control_label_stays_rejected", ^(UIView *root) {
         UIControl *control = [[UIControl alloc] initWithFrame:root.bounds]; [root addSubview:control];
@@ -953,9 +1067,27 @@ static void WeChatTextReplaceRunButtonRoleTests(UIWindow *window) {
         CGPoint p = WeChatTextReplaceRolePoint(b.titleLabel);
         for (NSString *mode in @[@"disabled", @"button_hidden", @"label_hidden", @"ancestor_hidden"]) {
             b.enabled = ![mode isEqual:@"disabled"]; b.hidden = [mode isEqual:@"button_hidden"];
-            b.titleLabel.hidden = [mode isEqual:@"label_hidden"]; b.superview.hidden = [mode isEqual:@"ancestor_hidden"];
-            WeChatTextReplaceRejectRoleTouch(r, b, p);
-            WeChatTextReplaceRequire(!r.cancelsTouchesInView, @"Unavailable button must not consume native actions");
+            UILabel *held = b.titleLabel;
+            NSString *expected = b.currentTitle;
+            held.hidden = [mode isEqual:@"label_hidden"]; b.superview.hidden = [mode isEqual:@"ancestor_hidden"];
+            if ([mode isEqual:@"label_hidden"]) {
+                WeChatTextReplaceProbeTitleGetters(b, held, expected, @"native_label_hidden_observation");
+                b.hidden = YES;
+                UIButton *controlled = WeChatTextReplaceControlledButton(root);
+                held = controlled.titleLabel; expected = controlled.currentTitle;
+                CGPoint cp = WeChatTextReplaceRolePoint(held);
+                WeChatTextReplaceLongPressCandidate *positive = WeChatTextReplaceAdmitCandidate(r, controlled, cp);
+                WeChatTextReplaceAssertBoundRole(r, positive, held, controlled, held, 3, cp);
+                [r reset]; r.cancelsTouchesInView = NO;
+                held.hidden = YES;
+                WeChatTextReplaceRejectButtonMode(r, controlled, controlled, cp, @"controlled_label_hidden", held, expected);
+                WeChatTextReplaceRequire(held.hidden, @"mode=controlled_label_hidden must stay hidden after getters");
+                [controlled removeFromSuperview];
+            } else {
+                WeChatTextReplaceRejectButtonMode(r, b, b, p, mode, held, expected);
+            }
+            WeChatTextReplaceRequire(!r.cancelsTouchesInView,
+                [NSString stringWithFormat:@"mode=%@ unavailable button must not consume native actions", mode]);
         }
     });
     WeChatTextReplaceButtonRoleCase(window, @"role_button_icon_and_outside_button_bounds_reject",
@@ -1209,6 +1341,7 @@ static void WeChatTextReplaceRunTests(UIWindow *window) {
         @"total": @(WeChatTextReplaceResults.count), @"failed": @(failed),
         @"passed": @(WeChatTextReplaceResults.count - failed), @"cases": WeChatTextReplaceResults,
         @"runtime": UIDevice.currentDevice.systemVersion,
+        @"fixture_observations": WeChatTextReplaceFixtureObservations ?: @[],
         @"scope": @"Real Simulator UIKit geometry and production search/delegate/recognizer candidate binding; navigation UIKit and synthetic runtime member-role fixtures; direct revalidation helper/reset calls; test-double Store/editor/internal-view/touch; no HID, native long-press recognition, popup presentation or WeChat device validation"};
     NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     NSError *error = nil;

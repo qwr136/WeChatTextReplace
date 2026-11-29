@@ -161,6 +161,14 @@ def verify_trace_closure():
             required = 3 if mode in ('drift', 'release_boundary') else 1
             if len(successes) != required:
                 raise RuntimeError('Expected %d same-ID candidate/Began/popup closures for %s, got %d' % (required, mode, len(successes)))
+            if mode == 'role_button':
+                if type(report.get('button_action_count')) is not int or report['button_action_count'] != 1:
+                    raise RuntimeError('One real short tap must fire once; the subsequent hold must not fire the native button')
+                short_ids = [key for key, lines in candidates.items() if 'popup_present_requested' not in lines
+                             and any('lifecycle_terminal' in line and 'state=failed' in line for line in lines)
+                             and any('lifecycle_reset' in line for line in lines)]
+                if not short_ids:
+                    raise RuntimeError('The native button tap requires a distinct failed/reset trace before its hold')
             if mode in ('role_nav', 'role_member', 'role_button'):
                 kind = {'role_nav': '1', 'role_member': '2', 'role_button': '3'}[mode]
                 if not all(any('candidate_role kind=' + kind in line for line in lines) for lines in successes.values()):

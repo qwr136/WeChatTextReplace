@@ -170,9 +170,20 @@
 - (void)testWeChatTextReplaceExactButtonTitleRolePrefills {
     XCUIElement *button = [self wechattextreplace_launch:@"role_button"];
     XCTAssertTrue(button.hittable);
+    XCUIElement *count = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EButtonActions"];
+    [button tap];
+    XCTNSPredicateExpectation *clicked = [[XCTNSPredicateExpectation alloc]
+        initWithPredicate:[NSPredicate predicateWithFormat:@"label == 'actions=1'"] object:count];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[clicked] timeout:3], XCTWaiterResultCompleted);
+    [self wechattextreplace_assertNoPopup];
     [button pressForDuration:0.60];
     [self wechattextreplace_assertProductionPopup];
-    // Host records touchUpInside count separately; no unverified suppression claim.
+    XCUIElement *alert = self.wechattextreplace_app.alerts[@"添加词句规则"];
+    [alert.buttons[@"取消"] tap];
+    XCTNSPredicateExpectation *dismissed = [[XCTNSPredicateExpectation alloc]
+        initWithPredicate:[NSPredicate predicateWithFormat:@"exists == NO"] object:alert];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[dismissed] timeout:5], XCTWaiterResultCompleted);
+    XCTAssertEqualObjects(count.label, @"actions=1");
 }
 - (void)tearDown {
     if (self.wechattextreplace_app) {

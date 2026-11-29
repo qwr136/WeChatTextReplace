@@ -75,6 +75,9 @@ def reports(modes):
                            for phase in ('began', 'present')]
                 if mode == 'role_button':
                     stages += ['0.000 82#%d candidate_role kind=3' % index]
+        if mode == 'role_button':
+            stages += ['0.000 82#100 %s' % event for event in
+                       ('touch_text_candidate', 'lifecycle_terminal state=failed', 'lifecycle_reset')]
         data[mode] = dict(diagnostic_stages=stages, mutations=mutations, process_id=100, release_events=release,
             case=mode, source='WeChatTextReplace 原词预填验证', scene_id='scene-test', main_thread=True,
             key_window=True, enabled=mode not in ('disabled', 'late_disabled'),
@@ -83,7 +86,7 @@ def reports(modes):
                 ([False, True] if mode == 'diagnostic_reenabled' else [mode != 'diagnostic_off'])],
             gestures=[dict(**{'class': 'WeChatTextReplaceLongPressRecognizer'}, enabled=True, state=0, duration=0.50)],
             presented_class='UIAlertController', presented_title='添加词句规则', prefill='WeChatTextReplace 原词预填验证',
-            button_action_count=0)
+            button_action_count=1 if mode == 'role_button' else 0)
     return data
 
 

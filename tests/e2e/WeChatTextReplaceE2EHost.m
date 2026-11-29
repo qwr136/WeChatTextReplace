@@ -133,10 +133,12 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *wechattextreplace_diagnosticTransitions;
 @property(nonatomic, strong) UILabel *wechattextreplace_diagnosticStatus;
 @property(nonatomic) NSUInteger wechattextreplace_buttonActionCount;
+@property(nonatomic, strong) UILabel *wechattextreplace_buttonActionStatus;
 @end
 @implementation WeChatTextReplaceE2ESceneDelegate
 - (void)wechattextreplace_buttonActivated {
     self.wechattextreplace_buttonActionCount++;
+    self.wechattextreplace_buttonActionStatus.text = [NSString stringWithFormat:@"actions=%lu", (unsigned long)self.wechattextreplace_buttonActionCount];
     [self wechattextreplace_snapshot];
 }
 - (void)wechattextreplace_recordDiagnosticState {
@@ -233,6 +235,11 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
         [controller.view addSubview:button];
         [button layoutIfNeeded];
         self.wechattextreplace_target = button.titleLabel;
+        UILabel *count = [[UILabel alloc] initWithFrame:CGRectMake(24, 390, 250, 40)];
+        count.text = @"actions=0";
+        count.accessibilityIdentifier = @"WeChatTextReplaceE2EButtonActions";
+        [controller.view addSubview:count];
+        self.wechattextreplace_buttonActionStatus = count;
     }
     if ([self.wechattextreplace_case isEqual:@"role_nav"]) {
         UINavigationBar *bar = [[UINavigationBar alloc] initWithFrame:CGRectMake(0, 210, self.window.bounds.size.width, 100)];
