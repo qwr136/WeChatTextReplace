@@ -150,21 +150,41 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
 @implementation WeChatTextReplaceLongPressDelegate
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
-    (void)gestureRecognizer;
-    return [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled] &&
-           touch.window.isKeyWindow && !wechattextreplace_isInternalView(touch.view) &&
-           ![touch.view isKindOfClass:UIControl.class] && ![touch.view isKindOfClass:UITextField.class] &&
-           ![touch.view isKindOfClass:UITextView.class];
+    if (![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled] ||
+        touch.window == nil || !touch.window.isKeyWindow || touch.window.windowLevel != UIWindowLevelNormal ||
+        touch.view == nil || wechattextreplace_isInternalView(touch.view) ||
+        [touch.view isKindOfClass:UIControl.class] || [touch.view isKindOfClass:UITextField.class] ||
+        [touch.view isKindOfClass:UITextView.class] ||
+        wechattextreplace_longPressExcludedResponderChain(touch.view)) {
+        return NO;
+    }
+    CGPoint point = [touch locationInView:touch.window];
+    UIView *hitView = [touch.window hitTest:point withEvent:nil];
+    if (hitView == nil || [hitView isKindOfClass:UIControl.class] ||
+        wechattextreplace_longPressExcludedResponderChain(hitView)) {
+        return NO;
+    }
+    UILabel *label = wechattextreplace_findTextLabelInView(hitView, point);
+    if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
+        wechattextreplace_longPressExcludedResponderChain(label)) {
+        return NO;
+    }
+    // On an eligible non-chat label, make native long-press menus wait for this quick-add gesture.
+    for (UIView *ancestor = touch.view; ancestor != nil; ancestor = ancestor.superview) {
+        for (UIGestureRecognizer *other in ancestor.gestureRecognizers) {
+            if (other != gestureRecognizer && [other isKindOfClass:UILongPressGestureRecognizer.class]) {
+                [other requireGestureRecognizerToFail:gestureRecognizer];
+            }
+        }
+    }
+    return YES;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
 shouldRequireFailureOfGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
-    if (gestureRecognizer == otherGestureRecognizer ||
-        ![otherGestureRecognizer isKindOfClass:UILongPressGestureRecognizer.class]) {
-        return NO;
-    }
-    // If WeChat owns a long-press on the same view, preserve its native menu.
-    return YES;
+    (void)gestureRecognizer;
+    (void)otherGestureRecognizer;
+    return NO;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer

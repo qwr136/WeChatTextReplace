@@ -179,8 +179,9 @@ def check_long_press_add_contract(project, name):
     require('minimumPressDuration = 0.65' in hooks and 'recognizer.cancelsTouchesInView = NO' in hooks,
             'long press must use a bounded hold without cancelling app touches')
     require('shouldRequireFailureOfGestureRecognizer:' in hooks and
+            'requireGestureRecognizerToFail:gestureRecognizer' in hooks and
             'return NO;' in hooks[hooks.index('shouldRecognizeSimultaneouslyWithGestureRecognizer:'):],
-            'long press must not compete simultaneously with native long-press menus')
+            'eligible text long-press must open quick-add without simultaneous native menus')
     for token in ('textRectForBounds:label.bounds', 'label.numberOfLines != 1',
                   'wechattextreplace_longPressExcludedResponderChain', 'wechattextreplace_longPressAddEnabled',
                   'presentedViewController != nil'):

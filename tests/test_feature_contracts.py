@@ -92,6 +92,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('minimumPressDuration = 0.65', long_press)
         self.assertIn('recognizer.cancelsTouchesInView = NO', long_press)
         self.assertIn('shouldRequireFailureOfGestureRecognizer:', long_press)
+        self.assertIn('requireGestureRecognizerToFail:gestureRecognizer', long_press)
         self.assertIn('shouldRecognizeSimultaneouslyWithGestureRecognizer:', long_press)
         self.assertIn('textRectForBounds:label.bounds', long_press)
         self.assertIn('label.attributedText != nil', long_press)
