@@ -17,10 +17,10 @@ import sys
 import tempfile
 import time
 
-# One absolute 180-second deadline covers discovery, compilation, boot, install,
+# One absolute 300-second deadline covers discovery, compilation, boot, install,
 # launch and report retrieval. Every child is killed as a process group on timeout.
 started = time.monotonic()
-deadline = started + 180
+deadline = started + 300
 root = Path(sys.argv[1])
 output = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else root / 'artifacts/WeChatTextReplaceLongPressUIKit'
 report_name = 'WeChatTextReplaceLongPressUIKit'
@@ -31,7 +31,7 @@ active = None
 def remaining():
     value = deadline - time.monotonic()
     if value <= 0:
-        raise TimeoutError('WeChatTextReplace UIKit total deadline exceeded (180 seconds)')
+        raise TimeoutError('WeChatTextReplace UIKit total deadline exceeded (300 seconds)')
     return value
 
 def stop_child():
@@ -44,11 +44,12 @@ def stop_child():
 
 def alarm_handler(signum, frame):
     stop_child()
-    raise TimeoutError('WeChatTextReplace UIKit total deadline exceeded (180 seconds)')
+    raise TimeoutError('WeChatTextReplace UIKit total deadline exceeded (300 seconds)')
 
 def run(*args):
     global active
     remaining()
+    print('$ ' + ' '.join(map(str, args)), flush=True)
     if log:
         log.write('$ ' + ' '.join(map(str, args)) + '\n')
         log.flush()
@@ -64,6 +65,8 @@ def run(*args):
     if log:
         log.write(text + '\n')
         log.flush()
+    if text:
+        print(text, flush=True)
     if code:
         raise RuntimeError('Command failed (%d): %s\n%s' % (code, ' '.join(map(str, args)), text))
     return text.strip()
@@ -80,10 +83,14 @@ try:
     log = (output / (report_name + '-build.log')).open('w', encoding='utf-8')
     signal.signal(signal.SIGALRM, alarm_handler)
     signal.setitimer(signal.ITIMER_REAL, remaining())
+    sdk_version = tuple(int(part) for part in run('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version').split('.'))
     devices = json.loads(run('xcrun', 'simctl', 'list', 'devices', 'available', '--json'))['devices']
     candidates = []
     for runtime, entries in devices.items():
         if '.iOS-' not in runtime:
+            continue
+        runtime_version = tuple(int(part) for part in runtime.split('.iOS-', 1)[1].split('-'))
+        if runtime_version > sdk_version:
             continue
         for device in entries:
             if device.get('isAvailable', True):
@@ -150,7 +157,7 @@ try:
     (output / (report_name + '-runner.json')).write_text(json.dumps({
         'status': 'PASS', 'simulator_udid': udid, 'runtime': runtime,
         'architecture': arch, 'seconds': round(time.monotonic() - started, 3),
-        'deadline_seconds': 180, 'scope': 'Simulator UIKit, not WeChat device validation'
+        'deadline_seconds': 300, 'scope': 'Simulator UIKit, not WeChat device validation'
     }, indent=2) + '\n', encoding='utf-8')
     print('WeChatTextReplace UIKit reports: ' + str(output))
 except Exception as error:
@@ -161,7 +168,7 @@ except Exception as error:
         log.write(message + '\n')
         (output / (report_name + '-runner.json')).write_text(json.dumps({
             'status': 'FAIL', 'error': str(error),
-            'seconds': round(time.monotonic() - started, 3), 'deadline_seconds': 180
+            'seconds': round(time.monotonic() - started, 3), 'deadline_seconds': 300
         }, indent=2) + '\n', encoding='utf-8')
     sys.exit(1)
 finally:

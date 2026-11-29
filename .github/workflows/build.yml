@@ -76,6 +76,13 @@ jobs:
         run: sh tests/run_plugin_manager_tests.sh
       - name: Run native long-press UIKit regression tests
         run: sh tests/run_long_press_uikit_tests.sh
+      - name: Upload UIKit regression evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: long-press-uikit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/WeChatTextReplaceLongPressUIKit/
+          if-no-files-found: warn
       - name: Compile and sign
         run: ./build.sh
       - name: Verify dylib and save receipt
