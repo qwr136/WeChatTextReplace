@@ -49,7 +49,7 @@ def build():
         run('/usr/bin/xcrun', '--sdk', 'iphoneos', 'clang',
             '-target', TARGET, '-isysroot', str(sdk), '-dynamiclib', '-fobjc-arc', '-Oz',
             '-fvisibility=hidden', '-Wall', '-Wextra',
-            '-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit',
+            '-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics',
             *SOURCE_FILES, '-o', str(staged))
         run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', '--identifier', IDENTIFIER, str(staged))
         run('/usr/bin/codesign', '--verify', '--strict', str(staged))
