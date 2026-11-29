@@ -52,13 +52,13 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
             @"initial_hit_class": initialHit, @"initial_touch_view_class": initialTouch,
             @"mutated_hit_class": NSStringFromClass(hit.class) ?: @"nil",
             @"touch_view_class_after": NSStringFromClass(touch.view.class) ?: @"nil",
-            @"touch_still_original": @(touch.view == self),
-            @"hit_is_overlay": @(self.wechattextreplace_overlay != nil && hit == self.wechattextreplace_overlay),
+            @"touch_still_original": touch.view == self ? @YES : @NO,
+            @"hit_is_overlay": (self.wechattextreplace_overlay != nil && hit == self.wechattextreplace_overlay) ? @YES : @NO,
             @"overlay_interactive": @(self.wechattextreplace_overlay.userInteractionEnabled),
             @"overlay_children": @(self.wechattextreplace_overlay.subviews.count),
             @"overlay_is_control": @([self.wechattextreplace_overlay isKindOfClass:UIControl.class]),
             @"overlay_opaque": @(self.wechattextreplace_overlay.opaque),
-            @"label_attached": @(self.wechattextreplace_label.window == window),
+            @"label_attached": self.wechattextreplace_label.window == window ? @YES : @NO,
             @"text_unchanged": @([self.wechattextreplace_label.text isEqual:WeChatTextReplaceE2EOriginal]),
             @"enabled": @([[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled])};
         if (self.wechattextreplace_didMutate) self.wechattextreplace_didMutate(record);

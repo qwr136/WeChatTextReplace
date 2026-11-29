@@ -1,0 +1,115 @@
+"""Trace JSON contract tests. Execute the real verifier, not UIKit or fake touch input."""
+import ast
+import json
+from pathlib import Path
+import re
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNNER = ROOT / 'tests/e2e/WeChatTextReplaceE2ERunner.py'
+
+
+def verifier(output):
+    tree = ast.parse(RUNNER.read_text())
+    functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)
+                 and node.name == 'verify_trace_closure']
+    modes = next(ast.literal_eval(node.value) for node in tree.body
+                 if isinstance(node, ast.Assign)
+                 and any(isinstance(t, ast.Name) and t.id == 'MODES' for t in node.targets))
+    assert len(functions) == 1
+    env = dict(json=json, re=re, OUT=output, MODES=modes, TEST_COUNT=len(modes),
+               collect_diagnostics=lambda: True)
+    exec(compile(ast.Module(body=functions, type_ignores=[]), str(RUNNER), 'exec'), env)
+    return env['verify_trace_closure'], modes
+
+
+def reports(modes):
+    data = {}
+    for mode in modes:
+        stages, mutations = [], []
+        count = 3 if mode == 'drift' else 2 if mode == 'short_tap' else 1
+        for index in range(1, count + 1):
+            if mode not in ('opaque', 'disabled'):
+                events = ['touch_text_candidate']
+                if mode == 'short_tap':
+                    events += ['lifecycle_touches_began maxDistance=0.00',
+                               'lifecycle_terminal state=failed', 'lifecycle_reset state=failed']
+                elif mode in ('plain', 'empty_image', 'drift'):
+                    events += ['gesture_began', 'popup_present_requested', 'lifecycle_reset']
+                    if mode == 'drift':
+                        events += ['candidate_revalidated phase=began drift=1',
+                                   'candidate_revalidated phase=present drift=1']
+                stages += ['0.000 80#%d %s' % (index, event) for event in events]
+            if mode == 'drift' or mode.startswith('late_'):
+                control = mode == 'late_control'
+                mutations.append(dict(press_index=index, delay_seconds=0.125,
+                    initial_hit_class='WeChatTextReplaceE2EMutatingContainer',
+                    initial_touch_view_class='WeChatTextReplaceE2EMutatingContainer',
+                    touch_view_class_after='WeChatTextReplaceE2EMutatingContainer',
+                    touch_still_original=True, hit_is_overlay=True, overlay_interactive=True,
+                    mutated_hit_class='UIControl' if control else 'WeChatTextReplaceE2EDriftOverlay',
+                    overlay_children=0, overlay_is_control=control, overlay_opaque=mode == 'late_black',
+                    label_attached=mode != 'late_remove', text_unchanged=mode != 'late_text',
+                    enabled=mode != 'late_disabled'))
+        data[mode] = dict(diagnostic_stages=stages, mutations=mutations, process_id=100)
+    return data
+
+
+def write_reports(output, data):
+    folder = output / 'WeChatTextReplace-host-diagnostics'
+    folder.mkdir(exist_ok=True)
+    for mode, record in data.items():
+        (folder / ('WeChatTextReplaceE2E-' + mode + '.json')).write_text(json.dumps(record))
+
+
+class E2EDiagnosticSchemaTests(unittest.TestCase):
+    def test_host_comparison_flags_are_explicit_json_booleans(self):
+        host = (ROOT / 'tests/e2e/WeChatTextReplaceE2EHost.m').read_text()
+        for key in ('touch_still_original', 'hit_is_overlay', 'label_attached'):
+            with self.subTest(key=key):
+                self.assertRegex(host, r'@"' + key + r'": [^\n]+\? @YES : @NO,')
+                self.assertNotRegex(host, r'@"' + key + r'": @\(')
+
+    def test_real_verifier_accepts_boolean_fixture_and_rejects_integer_boxing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            check, modes = verifier(output)
+            data = reports(modes)
+            write_reports(output, data)
+            check()
+            cases = (('drift', 'touch_still_original', 1),
+                     ('drift', 'hit_is_overlay', 1), ('late_remove', 'label_attached', 0))
+            for mode, key, bad in cases:
+                with self.subTest(mode=mode, key=key):
+                    old = data[mode]['mutations'][0][key]
+                    data[mode]['mutations'][0][key] = bad
+                    write_reports(output, data)
+                    with self.assertRaises(RuntimeError):
+                        check()
+                    data[mode]['mutations'][0][key] = old
+            write_reports(output, data)
+            check()
+
+    def test_real_verifier_keeps_drift_timing_identity_and_popup_gates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            check, modes = verifier(output)
+            for key, value in (('delay_seconds', 0.7), ('overlay_children', 1),
+                               ('touch_still_original', False)):
+                with self.subTest(key=key):
+                    data = reports(modes)
+                    data['drift']['mutations'][0][key] = value
+                    write_reports(output, data)
+                    with self.assertRaises(RuntimeError):
+                        check()
+            data = reports(modes)
+            data['drift']['diagnostic_stages'] = [line for line in data['drift']['diagnostic_stages']
+                if '80#3 popup_present_requested' not in line]
+            write_reports(output, data)
+            with self.assertRaises(RuntimeError):
+                check()
+
+
+if __name__ == '__main__':
+    unittest.main()
