@@ -15,6 +15,10 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSString *wechattextreplace_text;
 @property (nonatomic) NSUInteger wechattextreplace_traceID;
 @property (nonatomic) BOOL wechattextreplace_requested;
+@property (nonatomic) NSUInteger wechattextreplace_roleKind;
+@property (nonatomic, weak, nullable) UIView *wechattextreplace_roleOwner;
+@property (nonatomic, weak, nullable) NSObject *wechattextreplace_roleIdentity;
+@property (nonatomic, weak, nullable) UIView *wechattextreplace_roleTitleHost;
 @end
 
 // Only replace the plugin-owned recognizer. All configuration and admission

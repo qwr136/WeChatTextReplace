@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.80"', manager)
+        self.assertIn('wechattextreplace_version = @"0.81"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -119,7 +119,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('wechattextreplace_setLongPressAddEnabled:sender.isOn', settings)
         self.assertIn('return [value isKindOfClass:NSNumber.class] && [value boolValue];', store)
         self.assertIn('field.text = originalText;', editor)
-        self.assertIn('wechattextreplace_presentQuickAddRuleFrom:strongPresenter', long_press)
+        self.assertIn('wechattextreplace_presentQuickAddRuleFrom:presenter', long_press)
         self.assertNotIn('wechattextreplace_presentQuickAddRuleFrom:controller', long_press)
         self.assertFalse(any((ROOT / 'Sources' / name).exists() for name in (
             'WeChatTextReplaceMediaHooks.m', 'WeChatTextReplaceMediaStore.m',
@@ -172,10 +172,28 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('candidate.wechattextreplace_requested = YES', source)
         self.assertIn('for (UIView *front in label.subviews.reverseObjectEnumerator)', source)
         self.assertIn('if (childLabel != nil || childBlocked)', source)
-        self.assertIn('wechattextreplace_revalidateCandidate(strongRecognizer, candidate, currentPoint, @"present")', source)
+        self.assertIn('wechattextreplace_revalidateCandidate(tracing, candidate, currentPoint, @"present")', source)
         self.assertIn('_wechattextreplace_candidate = nil;', recognizer)
         self.assertNotIn('wechattextreplace_findTextLabelInViewAudited(hitView, point, audit)', source)
         self.assertNotIn('allowableMovement =', source)
+
+    def test_same_callback_presentation_and_exact_name_roles(self):
+        source = LONG_PRESS.read_text()
+        start = source.index('- (void)wechattextreplace_handleLongPress:', source.index('@implementation WeChatTextReplaceLongPressDelegate'))
+        handler = source[start:source.index('\n@end', start)]
+        self.assertNotIn('dispatch_async', handler)
+        self.assertIn('!recognizer.enabled', handler)
+        self.assertIn('wechattextreplace_revalidateCandidate(tracing, candidate, currentPoint, @"present")', handler)
+        self.assertIn('candidate.wechattextreplace_requested = YES', handler)
+        self.assertIn('bar.topItem.titleView', source)
+        self.assertIn('class_copyIvarList(declaringClass', source)
+        self.assertIn('object_getIvar(owner, selected)', source)
+        self.assertIn('"m_chatRoomNameLabel"', source)
+        self.assertIn('"m_contentView"', source)
+        self.assertIn('[label isDescendantOfView:body]', source)
+        self.assertIn('role.wechattextreplace_identity != candidate.wechattextreplace_roleIdentity', source)
+        self.assertIn('audit.wechattextreplace_role.wechattextreplace_label != label', source)
+        self.assertNotIn('valueForKey:', source)
 
     def test_long_press_disabled_by_default_and_independent_from_double_tap(self):
         store = STORE.read_text(encoding='utf-8')
@@ -231,7 +249,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.80"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.81"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -261,7 +279,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.80')
+        self.assertEqual(manifest['version'], '0.81')
 
 
 if __name__ == '__main__':

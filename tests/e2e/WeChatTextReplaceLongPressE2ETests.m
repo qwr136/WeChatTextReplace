@@ -89,6 +89,22 @@
         [self wechattextreplace_waitForMutation:@"drift" count:index];
     }
 }
+- (void)testWeChatTextReplaceNearThresholdReleaseRepeatsThreeTimesInOneProcess {
+    // Real XCUI down/up at 0.74 seconds; one process, no sleeps or fake states.
+    XCUIElement *label = [self wechattextreplace_launch:@"release_boundary"];
+    for (NSUInteger index = 0; index < 3; index++) {
+        XCTAssertTrue(label.hittable);
+        [label pressForDuration:0.74];
+        XCUIElement *alert = self.wechattextreplace_app.alerts[@"添加词句规则"];
+        XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
+        XCTAssertEqual(alert.textFields.count, 2u);
+        XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
+        [alert.buttons[@"取消"] tap];
+        XCTNSPredicateExpectation *dismissed = [[XCTNSPredicateExpectation alloc]
+            initWithPredicate:[NSPredicate predicateWithFormat:@"exists == NO"] object:alert];
+        XCTAssertEqual([XCTWaiter waitForExpectations:@[dismissed] timeout:5], XCTWaiterResultCompleted);
+    }
+}
 - (void)wechattextreplace_verifyLateRejection:(NSString *)mode {
     [[self wechattextreplace_launch:mode] pressForDuration:1.0];
     [self wechattextreplace_waitForMutation:mode count:1];
@@ -108,6 +124,16 @@
 }
 - (void)testWeChatTextReplaceSwitchDisabledDuringPressDoesNotPresent {
     [self wechattextreplace_verifyLateRejection:@"late_disabled"];
+}
+- (void)testWeChatTextReplaceNavigationControlTitleRolePrefills {
+    [self wechattextreplace_verifyPopup:@"role_nav"];
+}
+- (void)testWeChatTextReplaceExactMemberNicknameRolePrefills {
+    [self wechattextreplace_verifyPopup:@"role_member"];
+}
+- (void)testWeChatTextReplaceSameTextBodyDoesNotGainNicknameRole {
+    [[self wechattextreplace_launch:@"role_body"] pressForDuration:1.0];
+    [self wechattextreplace_assertNoPopup];
 }
 - (void)tearDown {
     if (self.wechattextreplace_app) {

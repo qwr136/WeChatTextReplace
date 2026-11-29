@@ -2,7 +2,9 @@
 #import <UIKit/UIKit.h>
 #import "WeChatTextReplaceHooks.h"
 #import "WeChatTextReplaceStore.h"
+#import "WeChatTextReplaceLongPressRecognizer.h"
 #import <unistd.h>
+#import <objc/runtime.h>
 
 static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原词预填验证";
 
@@ -82,6 +84,43 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
 }
 @end
 
+// Observes UIKit's actual delivery only: no target/delegate call, synthetic event,
+// recognizer state write, or timing-based inference of release is used here.
+@interface WeChatTextReplaceE2EReleaseContainer : UIView
+@property(nonatomic, copy) void (^wechattextreplace_didReceiveTouch)(NSDictionary *record);
+@property(nonatomic) NSUInteger wechattextreplace_pressCount;
+@property(nonatomic) NSUInteger wechattextreplace_traceID;
+@end
+@implementation WeChatTextReplaceE2EReleaseContainer
+- (void)wechattextreplace_recordTouch:(UITouch *)touch event:(NSString *)event {
+    if (touch == nil || touch.view != self) return;
+    if (touch.phase == UITouchPhaseBegan) {
+        self.wechattextreplace_pressCount++;
+        self.wechattextreplace_traceID = 0;
+        for (UIGestureRecognizer *gesture in self.window.gestureRecognizers) {
+            if ([gesture isKindOfClass:WeChatTextReplaceLongPressRecognizer.class])
+                self.wechattextreplace_traceID = ((WeChatTextReplaceLongPressRecognizer *)gesture).wechattextreplace_traceID;
+        }
+    }
+    if (self.wechattextreplace_didReceiveTouch) self.wechattextreplace_didReceiveTouch(@{
+        @"event": event, @"phase": @(touch.phase), @"press_index": @(self.wechattextreplace_pressCount),
+        @"trace_id": @(self.wechattextreplace_traceID), @"process_id": @(getpid()),
+        @"touch_view_is_container": touch.view == self ? @YES : @NO});
+}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self wechattextreplace_recordTouch:touches.anyObject event:@"began"];
+    [super touchesBegan:touches withEvent:event];
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self wechattextreplace_recordTouch:touches.anyObject event:@"ended"];
+    [super touchesEnded:touches withEvent:event];
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    [self wechattextreplace_recordTouch:touches.anyObject event:@"cancelled"];
+    [super touchesCancelled:touches withEvent:event];
+}
+@end
+
 @interface WeChatTextReplaceE2ESceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property(nonatomic, strong) UIWindow *window;
 @property(nonatomic, strong) UILabel *wechattextreplace_target;
@@ -90,6 +129,7 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
 @property(nonatomic, copy) NSString *wechattextreplace_lastSnapshot;
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *wechattextreplace_mutations;
 @property(nonatomic, strong) NSMutableArray<NSString *> *wechattextreplace_observedStages;
+@property(nonatomic, strong) NSMutableArray<NSDictionary *> *wechattextreplace_releaseEvents;
 @end
 @implementation WeChatTextReplaceE2ESceneDelegate
 - (void)wechattextreplace_snapshot {
@@ -114,6 +154,7 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
         @"presented_class": presented ? NSStringFromClass(presented.class) : @"",
         @"presented_title": presented.title ?: @"", @"prefill": prefill,
         @"process_id": @(getpid()), @"mutations": self.wechattextreplace_mutations ?: @[],
+        @"release_events": self.wechattextreplace_releaseEvents ?: @[],
         @"diagnostic_stages": self.wechattextreplace_observedStages ?: @[]};
     NSData *data = [NSJSONSerialization dataWithJSONObject:snapshot options:NSJSONWritingPrettyPrinted error:nil];
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
@@ -129,6 +170,7 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
     self.wechattextreplace_case = NSProcessInfo.processInfo.environment[@"WECHATTEXTREPLACE_E2E_CASE"] ?: @"plain";
     self.wechattextreplace_mutations = [NSMutableArray array];
     self.wechattextreplace_observedStages = [NSMutableArray array];
+    self.wechattextreplace_releaseEvents = [NSMutableArray array];
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     UIViewController *controller = [UIViewController new];
     controller.view.backgroundColor = UIColor.whiteColor;
@@ -144,6 +186,60 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
     // Keep UILabel's default noninteractive behavior, as in real label containers.
     [controller.view addSubview:target];
     self.wechattextreplace_target = target;
+    if ([self.wechattextreplace_case isEqual:@"role_nav"]) {
+        UINavigationBar *bar = [[UINavigationBar alloc] initWithFrame:CGRectMake(0, 210, self.window.bounds.size.width, 100)];
+        UINavigationItem *item = [[UINavigationItem alloc] initWithTitle:WeChatTextReplaceE2EOriginal];
+        UIControl *titleHost = [[UIControl alloc] initWithFrame:CGRectMake(0, 0, 270, 60)];
+        target.frame = titleHost.bounds;
+        [titleHost addSubview:target];
+        item.titleView = titleHost;
+        bar.items = @[item];
+        [controller.view addSubview:bar];
+        [bar layoutIfNeeded];
+    }
+    if ([self.wechattextreplace_case isEqual:@"role_member"] || [self.wechattextreplace_case isEqual:@"role_body"]) {
+        // Test-only exact runtime classes/ivar encodings; no private methods/getters.
+        Class chatClass = objc_allocateClassPair(UIView.class, "BaseChatCellView", 0);
+        objc_registerClassPair(chatClass);
+        Class baseClass = objc_allocateClassPair(chatClass, "BaseMessageCellView", 0);
+        class_addIvar(baseClass, "m_contentView", sizeof(id), __builtin_ctzl(sizeof(id)), "@\"UIView\"");
+        objc_registerClassPair(baseClass);
+        Class cellClass = objc_allocateClassPair(baseClass, "CommonMessageCellView", 0);
+        class_addIvar(cellClass, "m_chatRoomNameLabel", sizeof(id), __builtin_ctzl(sizeof(id)), "@\"UILabel\"");
+        objc_registerClassPair(cellClass);
+        UIView *cell = [[cellClass alloc] initWithFrame:CGRectMake(24, 220, self.window.bounds.size.width - 48, 200)];
+        [controller.view addSubview:cell];
+        target.frame = CGRectMake(0, 0, cell.bounds.size.width, 80);
+        [cell addSubview:target];
+        UIView *body = [[UIView alloc] initWithFrame:CGRectMake(0, 100, cell.bounds.size.width, 90)];
+        [cell addSubview:body];
+        UILabel *bodyLabel = [[UILabel alloc] initWithFrame:body.bounds];
+        bodyLabel.text = WeChatTextReplaceE2EOriginal; // Deliberately identical content.
+        bodyLabel.numberOfLines = 0;
+        bodyLabel.accessibilityIdentifier = @"WeChatTextReplaceE2EBodyTarget";
+        [body addSubview:bodyLabel];
+        object_setIvar(cell, class_getInstanceVariable(baseClass, "m_contentView"), body);
+        object_setIvar(cell, class_getInstanceVariable(cellClass, "m_chatRoomNameLabel"), target);
+        if ([self.wechattextreplace_case isEqual:@"role_body"]) {
+            target.accessibilityIdentifier = @"WeChatTextReplaceE2ENicknameNotTarget";
+            bodyLabel.accessibilityIdentifier = @"WeChatTextReplaceE2ETarget";
+            self.wechattextreplace_target = bodyLabel;
+        }
+    }
+    if ([self.wechattextreplace_case isEqual:@"release_boundary"]) {
+        WeChatTextReplaceE2EReleaseContainer *container = [[WeChatTextReplaceE2EReleaseContainer alloc] initWithFrame:target.frame];
+        container.backgroundColor = UIColor.clearColor;
+        container.opaque = NO;
+        container.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [controller.view addSubview:container];
+        target.frame = container.bounds;
+        [container addSubview:target];
+        __weak typeof(self) weakSelf = self;
+        container.wechattextreplace_didReceiveTouch = ^(NSDictionary *record) {
+            [weakSelf.wechattextreplace_releaseEvents addObject:record];
+            [weakSelf wechattextreplace_snapshot];
+        };
+    }
     if ([self.wechattextreplace_case isEqual:@"drift"] || [self.wechattextreplace_case hasPrefix:@"late_"]) {
         WeChatTextReplaceE2EMutatingContainer *container = [[WeChatTextReplaceE2EMutatingContainer alloc] initWithFrame:target.frame];
         container.backgroundColor = UIColor.clearColor;

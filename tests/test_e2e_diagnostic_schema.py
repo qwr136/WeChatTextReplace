@@ -28,19 +28,23 @@ def reports(modes):
     data = {}
     for mode in modes:
         stages, mutations = [], []
-        count = 3 if mode == 'drift' else 2 if mode == 'short_tap' else 1
+        count = 3 if mode in ('drift', 'release_boundary') else 2 if mode == 'short_tap' else 1
         for index in range(1, count + 1):
-            if mode not in ('opaque', 'disabled'):
+            if mode not in ('opaque', 'disabled', 'role_body'):
                 events = ['touch_text_candidate']
                 if mode == 'short_tap':
                     events += ['lifecycle_touches_began maxDistance=0.00',
                                'lifecycle_terminal state=failed', 'lifecycle_reset state=failed']
-                elif mode in ('plain', 'empty_image', 'drift'):
+                elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member'):
                     events += ['gesture_began', 'popup_present_requested', 'lifecycle_reset']
+                    if mode in ('role_nav', 'role_member'):
+                        events += ['candidate_role kind=' + ('1' if mode == 'role_nav' else '2')]
+                    if mode == 'release_boundary':
+                        events += ['lifecycle_terminal state=ended']
                     if mode == 'drift':
                         events += ['candidate_revalidated phase=began drift=1',
                                    'candidate_revalidated phase=present drift=1']
-                stages += ['0.000 80#%d %s' % (index, event) for event in events]
+                stages += ['0.000 81#%d %s' % (index, event) for event in events]
             if mode == 'drift' or mode.startswith('late_'):
                 control = mode == 'late_control'
                 mutations.append(dict(press_index=index, delay_seconds=0.125,
@@ -52,7 +56,12 @@ def reports(modes):
                     overlay_children=0, overlay_is_control=control, overlay_opaque=mode == 'late_black',
                     label_attached=mode != 'late_remove', text_unchanged=mode != 'late_text',
                     enabled=mode != 'late_disabled'))
-        data[mode] = dict(diagnostic_stages=stages, mutations=mutations, process_id=100)
+        release = []
+        if mode == 'release_boundary':
+            for index in (1, 2, 3):
+                release += [dict(event='began', press_index=index, trace_id=index, phase=0, touch_view_is_container=True, process_id=100),
+                            dict(event='ended', press_index=index, trace_id=index, phase=3, touch_view_is_container=True, process_id=100)]
+        data[mode] = dict(diagnostic_stages=stages, mutations=mutations, process_id=100, release_events=release)
     return data
 
 
@@ -105,7 +114,7 @@ class E2EDiagnosticSchemaTests(unittest.TestCase):
                         check()
             data = reports(modes)
             data['drift']['diagnostic_stages'] = [line for line in data['drift']['diagnostic_stages']
-                if '80#3 popup_present_requested' not in line]
+                if '81#3 popup_present_requested' not in line]
             write_reports(output, data)
             with self.assertRaises(RuntimeError):
                 check()

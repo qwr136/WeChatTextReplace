@@ -22,7 +22,8 @@ LOG = None
 UDID = None
 COMMAND_INDEX = 0
 MODES = ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled', 'drift',
-         'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled')
+         'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled', 'release_boundary',
+         'role_nav', 'role_member', 'role_body')
 TEST_COUNT = len(MODES)
 
 def remaining():
@@ -95,7 +96,7 @@ def verify_trace_closure():
         report = json.loads(path.read_text())
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'80#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'81#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -111,13 +112,43 @@ def verify_trace_closure():
                 begins = [line for line in lines if 'lifecycle_touches_began' in line]
                 if not all('maxDistance=0.00' in line for line in begins):
                     raise RuntimeError('New short-tap movement baseline was not reset')
-        elif mode in ('plain', 'empty_image', 'drift'):
+        elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member'):
             successes = {key: lines for key, lines in candidates.items()
                          if all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
                          and any('lifecycle_' in line for line in lines)}
-            required = 3 if mode == 'drift' else 1
+            required = 3 if mode in ('drift', 'release_boundary') else 1
             if len(successes) != required:
                 raise RuntimeError('Expected %d same-ID candidate/Began/popup closures for %s, got %d' % (required, mode, len(successes)))
+            if mode in ('role_nav', 'role_member'):
+                kind = '1' if mode == 'role_nav' else '2'
+                if not all(any('candidate_role kind=' + kind in line for line in lines) for lines in successes.values()):
+                    raise RuntimeError('Successful role candidate lacks its exact kind under the same trace ID: ' + mode)
+            if mode == 'release_boundary':
+                if set(successes) != set(candidates):
+                    raise RuntimeError('Every near-threshold candidate must present successfully')
+                records = report.get('release_events', [])
+                starts = [item for item in records if item.get('event') == 'began']
+                if len(starts) != 3 or [item.get('press_index') for item in starts] != [1, 2, 3]:
+                    raise RuntimeError('Expected three actual UIKit touch beginnings in one process')
+                if {str(item.get('trace_id')) for item in starts} != set(successes):
+                    raise RuntimeError('Actual UIKit touch IDs do not match three successful production traces')
+                for item in starts:
+                    key = str(item['trace_id'])
+                    lines = successes[key]
+                    finishes = [record for record in records if record.get('trace_id') == item['trace_id']
+                                and record.get('event') in ('ended', 'cancelled')]
+                    if (item.get('phase') != 0 or item.get('touch_view_is_container') is not True
+                            or item.get('process_id') != report.get('process_id') or len(finishes) != 1):
+                        raise RuntimeError('Actual near-threshold UIKit touch lacks its matching end/cancel: ' + key)
+                    finish = finishes[0]
+                    expected_phase = 3 if finish['event'] == 'ended' else 4
+                    if (finish.get('phase') != expected_phase or finish.get('touch_view_is_container') is not True
+                            or finish.get('process_id') != report.get('process_id')):
+                        raise RuntimeError('Near-threshold release/cancel record is not from the same live touch host')
+                    if (not any('lifecycle_terminal' in line and ('state=ended' in line or 'state=cancelled' in line) for line in lines)
+                            or not any('lifecycle_reset' in line for line in lines)
+                            or any('popup_rejected_state_changed' in line for line in lines)):
+                        raise RuntimeError('Near-threshold Began/present/terminal/reset closure failed for ' + key)
             if mode == 'drift':
                 for key, lines in successes.items():
                     if not all(any('candidate_revalidated' in line and 'phase=' + phase in line and 'drift=1' in line for line in lines)
@@ -126,6 +157,8 @@ def verify_trace_closure():
         else:
             if any('popup_present_requested' in lines for lines in groups.values()):
                 raise RuntimeError('A rejection scenario requested a production popup: ' + mode)
+            if mode == 'role_body' and (candidates or any('candidate_role kind=2' in line for lines in groups.values() for line in lines)):
+                raise RuntimeError('Identical body text must not be admitted as the nickname label')
             if mode.startswith('late_') and not candidates:
                 raise RuntimeError('Late mutation must occur after a real admitted candidate: ' + mode)
         if mode == 'drift' or mode.startswith('late_'):

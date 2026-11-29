@@ -548,6 +548,319 @@ static void WeChatTextReplaceRunCandidateTests(UIWindow *window) {
     });
 }
 
+// Role fixtures model UIKit/runtime structure only; they do not load a WeChat binary.
+static CGPoint WeChatTextReplaceRolePoint(UIView *view) {
+    return [view convertPoint:CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMidY(view.bounds)) toView:view.window];
+}
+static void WeChatTextReplaceRejectRoleTouch(WeChatTextReplaceLongPressRecognizer *recognizer, UIView *view, CGPoint point) {
+    WeChatTextReplaceTestTouch *touch = [WeChatTextReplaceTestTouch new];
+    touch.wechattextreplace_testView = view;
+    touch.wechattextreplace_testWindow = view.window;
+    touch.wechattextreplace_testPoint = point;
+    WeChatTextReplaceLongPressDelegate *delegate = [WeChatTextReplaceLongPressDelegate new];
+    WeChatTextReplaceRequire(![delegate gestureRecognizer:recognizer shouldReceiveTouch:touch], @"Non-role/unsafe touch must be rejected by production admission");
+    WeChatTextReplaceRequire(recognizer.wechattextreplace_candidate == nil, @"Rejected touch must not create a candidate");
+}
+static void WeChatTextReplaceAssertBoundRole(WeChatTextReplaceLongPressRecognizer *recognizer,
+    WeChatTextReplaceLongPressCandidate *candidate, UILabel *label, UIView *owner, NSObject *identity, NSUInteger kind, CGPoint point) {
+    WeChatTextReplaceRequire(candidate.wechattextreplace_label == label && candidate.wechattextreplace_root == owner &&
+        candidate.wechattextreplace_roleKind == kind && candidate.wechattextreplace_roleOwner == owner &&
+        candidate.wechattextreplace_roleIdentity == identity, @"Admission must bind only the role's exact label/owner/identity/kind");
+    WeChatTextReplaceExpectCandidate(recognizer, candidate, point, label);
+}
+static Class WeChatTextReplaceRuntimeFixtureClass(const char *name, Class parent, const char *field, const char *type) {
+    Class cls = objc_getClass(name);
+    if (cls == Nil) {
+        cls = objc_allocateClassPair(parent, name, 0);
+        WeChatTextReplaceRequire(cls != Nil, @"Runtime fixture class allocation failed");
+        if (field != NULL) {
+            uint8_t alignment = sizeof(id) == 8 ? 3 : 2;
+            WeChatTextReplaceRequire(class_addIvar(cls, field, sizeof(id), alignment, type), @"Runtime fixture ivar allocation failed");
+        }
+        objc_registerClassPair(cls);
+    }
+    WeChatTextReplaceRequire(class_getSuperclass(cls) == parent, @"Existing fixture name must have the expected superclass; never replace it");
+    if (field != NULL) {
+        Ivar ivar = class_getInstanceVariable(cls, field);
+        WeChatTextReplaceRequire(ivar != NULL && strcmp(ivar_getTypeEncoding(ivar), type) == 0, @"Existing fixture must expose the exact typed object ivar");
+    }
+    return cls;
+}
+static void WeChatTextReplaceSetRoleIvar(UIView *cell, const char *field, id value) {
+    Ivar ivar = class_getInstanceVariable(object_getClass(cell), field);
+    WeChatTextReplaceRequire(ivar != NULL, @"Role fixture ivar must exist");
+    object_setIvar(cell, ivar, value);
+}
+@interface WeChatTextReplaceMemberRoleFixture : NSObject
+@property(nonatomic, strong) UIView *cell;
+@property(nonatomic, strong) UIView *content;
+@property(nonatomic, strong) UILabel *nameLabel;
+@property(nonatomic, strong) UILabel *bodyLabel;
+@property(nonatomic, strong) UIImageView *avatar;
+@end
+@implementation WeChatTextReplaceMemberRoleFixture @end
+static WeChatTextReplaceMemberRoleFixture *WeChatTextReplaceMakeMemberFixture(UIView *root) {
+    Class base = WeChatTextReplaceRuntimeFixtureClass("BaseChatCellView", UIView.class, NULL, NULL);
+    Class message = WeChatTextReplaceRuntimeFixtureClass("BaseMessageCellView", base, "m_contentView", "@\"UIView\"");
+    Class common = WeChatTextReplaceRuntimeFixtureClass("CommonMessageCellView", message, "m_chatRoomNameLabel", "@\"UILabel\"");
+    WeChatTextReplaceMemberRoleFixture *fixture = [WeChatTextReplaceMemberRoleFixture new];
+    fixture.cell = [[common alloc] initWithFrame:root.bounds];
+    [root addSubview:fixture.cell];
+    fixture.content = [[UIView alloc] initWithFrame:CGRectMake(20, 150, 260, 180)];
+    [fixture.cell addSubview:fixture.content];
+    UIView *nameHolder = [[UIView alloc] initWithFrame:CGRectMake(70, 40, 180, 50)];
+    nameHolder.userInteractionEnabled = NO;
+    [fixture.cell addSubview:nameHolder];
+    fixture.nameLabel = WeChatTextReplaceLabel(nameHolder, nameHolder.bounds);
+    fixture.nameLabel.text = @"同名群成员";
+    fixture.bodyLabel = WeChatTextReplaceLabel(fixture.content, CGRectMake(10, 20, 230, 50));
+    fixture.bodyLabel.text = fixture.nameLabel.text;
+    fixture.avatar = [[UIImageView alloc] initWithFrame:CGRectMake(10, 40, 40, 40)];
+    fixture.avatar.image = WeChatTextReplaceTinyImage(NO);
+    [fixture.cell addSubview:fixture.avatar];
+    WeChatTextReplaceSetRoleIvar(fixture.cell, "m_contentView", fixture.content);
+    WeChatTextReplaceSetRoleIvar(fixture.cell, "m_chatRoomNameLabel", fixture.nameLabel);
+    return fixture;
+}
+static void WeChatTextReplaceMemberRoleCase(UIWindow *window, NSString *name,
+    void (^body)(UIView *, WeChatTextReplaceMemberRoleFixture *, WeChatTextReplaceLongPressRecognizer *)) {
+    WeChatTextReplaceCase(window, name, ^(UIView *root) {
+        WeChatTextReplaceMemberRoleFixture *fixture = WeChatTextReplaceMakeMemberFixture(root);
+        WeChatTextReplaceLongPressRecognizer *recognizer = WeChatTextReplaceCandidateRecognizer(window);
+        @try { body(root, fixture, recognizer); }
+        @finally {
+            WeChatTextReplaceSetRoleIvar(fixture.cell, "m_chatRoomNameLabel", nil);
+            WeChatTextReplaceSetRoleIvar(fixture.cell, "m_contentView", nil);
+            recognizer.wechattextreplace_traceSink = nil;
+            [window removeGestureRecognizer:recognizer];
+        }
+    });
+}
+
+static void WeChatTextReplaceRunMemberRoleTests(UIWindow *window) {
+    WeChatTextReplaceMemberRoleCase(window, @"role_member_parent_cell_admits_only_owned_nickname",
+        ^(UIView *root, WeChatTextReplaceMemberRoleFixture *f, WeChatTextReplaceLongPressRecognizer *r) {
+        (void)root;
+        CGPoint point = WeChatTextReplaceRolePoint(f.nameLabel);
+        WeChatTextReplaceRequire([window hitTest:point withEvent:nil] == f.cell, @"Noninteractive nickname must yield an actual parent-cell hit");
+        WeChatTextReplaceRequire([f.bodyLabel.text isEqualToString:f.nameLabel.text] && ![f.nameLabel isDescendantOfView:f.content],
+            @"Nickname must sit outside content even when body text is identical");
+        WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, f.cell, point);
+        WeChatTextReplaceAssertBoundRole(r, c, f.nameLabel, f.cell, f.cell, 2, point);
+    });
+    for (NSString *mode in @[@"body", @"avatar", @"nil_name", @"wrong_name", @"nil_content", @"wrong_content", @"name_in_content", @"name_in_control"]) {
+        WeChatTextReplaceMemberRoleCase(window, [@"role_member_admission_rejects_" stringByAppendingString:mode],
+            ^(UIView *root, WeChatTextReplaceMemberRoleFixture *f, WeChatTextReplaceLongPressRecognizer *r) {
+            (void)root;
+            if ([mode isEqual:@"nil_name"]) WeChatTextReplaceSetRoleIvar(f.cell, "m_chatRoomNameLabel", nil);
+            if ([mode isEqual:@"wrong_name"]) WeChatTextReplaceSetRoleIvar(f.cell, "m_chatRoomNameLabel", f.content);
+            if ([mode isEqual:@"nil_content"]) WeChatTextReplaceSetRoleIvar(f.cell, "m_contentView", nil);
+            if ([mode isEqual:@"wrong_content"]) WeChatTextReplaceSetRoleIvar(f.cell, "m_contentView", @"not a view");
+            if ([mode isEqual:@"name_in_content"]) {
+                [f.content addSubview:f.nameLabel];
+                f.nameLabel.frame = CGRectMake(10, 90, 180, 50);
+            }
+            if ([mode isEqual:@"name_in_control"]) {
+                UIControl *control = [[UIControl alloc] initWithFrame:CGRectMake(70, 40, 180, 50)];
+                [f.cell addSubview:control];
+                [control addSubview:f.nameLabel];
+                f.nameLabel.frame = control.bounds;
+            }
+            CGPoint point = WeChatTextReplaceRolePoint([mode isEqual:@"body"] ? f.bodyLabel :
+                ([mode isEqual:@"avatar"] ? f.avatar : f.nameLabel));
+            WeChatTextReplaceRejectRoleTouch(r, f.cell, point);
+        });
+    }
+    WeChatTextReplaceCase(window, @"role_member_unknown_message_cell_does_not_generalize", ^(UIView *root) {
+        UIView *unknown = [[WeChatTextReplaceMessageCell alloc] initWithFrame:root.bounds];
+        [root addSubview:unknown];
+        UILabel *label = WeChatTextReplaceLabel(unknown, CGRectMake(70, 40, 180, 50));
+        label.text = @"同名群成员";
+        WeChatTextReplaceLongPressRecognizer *r = WeChatTextReplaceCandidateRecognizer(window);
+        @try {
+            WeChatTextReplaceRequire(wechattextreplace_roleAtPoint(unknown, WeChatTextReplaceRolePoint(label)) == nil,
+                @"A similar cell name/text without the known runtime ownership fields is not a member role");
+            WeChatTextReplaceRejectRoleTouch(r, unknown, WeChatTextReplaceRolePoint(label));
+        } @finally { r.wechattextreplace_traceSink = nil; [window removeGestureRecognizer:r]; }
+    });
+    for (NSString *mode in @[@"other_label", @"enter_content", @"opaque_overlay", @"control_overlay", @"transparent_overlay", @"hidden_overlay", @"off_point_overlay"]) {
+        WeChatTextReplaceMemberRoleCase(window, [@"role_member_revalidation_" stringByAppendingString:mode],
+            ^(UIView *root, WeChatTextReplaceMemberRoleFixture *f, WeChatTextReplaceLongPressRecognizer *r) {
+            CGPoint point = WeChatTextReplaceRolePoint(f.nameLabel);
+            WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, f.cell, point);
+            WeChatTextReplaceAssertBoundRole(r, c, f.nameLabel, f.cell, f.cell, 2, point);
+            BOOL allowed = [mode isEqual:@"transparent_overlay"] || [mode isEqual:@"hidden_overlay"] || [mode isEqual:@"off_point_overlay"];
+            if ([mode isEqual:@"other_label"]) {
+                UILabel *other = WeChatTextReplaceLabel(f.cell, CGRectMake(70, 100, 180, 30));
+                other.text = f.nameLabel.text;
+                WeChatTextReplaceSetRoleIvar(f.cell, "m_chatRoomNameLabel", other);
+            } else if ([mode isEqual:@"enter_content"]) {
+                // Move the owning content region around the nickname's parent without
+                // changing labelParent/rootParent: only the semantic role has changed.
+                UIView *nameParent = f.nameLabel.superview;
+                [f.content addSubview:nameParent];
+                nameParent.frame = CGRectMake(10, 90, 180, 50);
+                WeChatTextReplaceRequire(f.nameLabel.superview == c.wechattextreplace_labelParent &&
+                    f.cell.superview == c.wechattextreplace_rootParent, @"Entering content must invalidate the role even with unchanged immediate parents");
+                point = WeChatTextReplaceRolePoint(f.nameLabel);
+            } else {
+                CGRect frame = [f.nameLabel convertRect:f.nameLabel.bounds toView:root];
+                UIView *overlay = [mode isEqual:@"control_overlay"] ? [[UIControl alloc] initWithFrame:frame] : [[UIView alloc] initWithFrame:frame];
+                overlay.backgroundColor = [mode isEqual:@"transparent_overlay"] ? UIColor.clearColor : UIColor.blackColor;
+                if ([mode isEqual:@"hidden_overlay"]) overlay.hidden = YES;
+                if ([mode isEqual:@"off_point_overlay"]) overlay.frame = CGRectMake(280, 350, 20, 20);
+                [root addSubview:overlay];
+            }
+            WeChatTextReplaceExpectCandidate(r, c, point, allowed ? f.nameLabel : nil);
+            WeChatTextReplaceRequire(c.wechattextreplace_label == f.nameLabel, @"Role revalidation must never retarget the original candidate");
+        });
+    }
+}
+
+static void WeChatTextReplaceNavigationRoleCase(UIWindow *window, NSString *name,
+    void (^body)(UIView *, UINavigationBar *, UINavigationItem *, UIControl *, UILabel *, WeChatTextReplaceLongPressRecognizer *)) {
+    WeChatTextReplaceCase(window, name, ^(UIView *root) {
+        UINavigationBar *bar = [[UINavigationBar alloc] initWithFrame:CGRectMake(0, 20, 320, 44)];
+        UINavigationItem *item = [[UINavigationItem alloc] initWithTitle:@"同名群成员"];
+        UIControl *host = [[UIControl alloc] initWithFrame:CGRectMake(0, 0, 140, 36)];
+        UILabel *label = WeChatTextReplaceLabel(host, CGRectInset(host.bounds, 4, 4));
+        label.text = item.title;
+        label.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        item.titleView = host;
+        [bar setItems:@[item] animated:NO];
+        [root addSubview:bar];
+        [root layoutIfNeeded];
+        [bar layoutIfNeeded];
+        WeChatTextReplaceRequire([host isDescendantOfView:bar] && label.window == window,
+            @"Fixture must use UINavigationBar's actual installed topItem.titleView");
+        WeChatTextReplaceLongPressRecognizer *r = WeChatTextReplaceCandidateRecognizer(window);
+        @try { body(root, bar, item, host, label, r); }
+        @finally { r.wechattextreplace_traceSink = nil; [window removeGestureRecognizer:r]; }
+    });
+}
+static void WeChatTextReplaceRunNavigationRoleTests(UIWindow *window) {
+    WeChatTextReplaceCase(window, @"role_navigation_title_host_replaced_reuses_label_subtree", ^(UIView *root) {
+        UINavigationBar *bar = [[UINavigationBar alloc] initWithFrame:CGRectMake(0, 20, 320, 44)];
+        UINavigationItem *item = [[UINavigationItem alloc] initWithTitle:@"群名"];
+        UIView *oldHost = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 140, 36)];
+        UILabel *label = WeChatTextReplaceLabel(oldHost, oldHost.bounds);
+        item.titleView = oldHost;
+        [bar setItems:@[item] animated:NO];
+        [root addSubview:bar]; [bar layoutIfNeeded];
+        WeChatTextReplaceLongPressRecognizer *r = WeChatTextReplaceCandidateRecognizer(window);
+        @try {
+            WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, oldHost, WeChatTextReplaceRolePoint(label));
+            WeChatTextReplaceRequire(c.wechattextreplace_roleTitleHost == oldHost, @"Title host must be bound at admission");
+            UIView *newHost = [[UIView alloc] initWithFrame:oldHost.bounds];
+            item.titleView = newHost; [bar layoutIfNeeded];
+            oldHost.frame = newHost.bounds; [newHost addSubview:oldHost];
+            WeChatTextReplaceRequire(label.superview == oldHost && bar.topItem == item && label.window == window,
+                @"Only title host identity changes, not label's direct parent/item/window");
+            WeChatTextReplaceExpectCandidate(r, c, WeChatTextReplaceRolePoint(label), nil);
+        } @finally { r.wechattextreplace_traceSink = nil; [window removeGestureRecognizer:r]; }
+    });
+    WeChatTextReplaceNavigationRoleCase(window, @"role_navigation_control_title_view_admits_exact_label",
+        ^(UIView *root, UINavigationBar *bar, UINavigationItem *item, UIControl *host, UILabel *label, WeChatTextReplaceLongPressRecognizer *r) {
+        (void)root;
+        CGPoint point = WeChatTextReplaceRolePoint(label);
+        WeChatTextReplaceRequire([window hitTest:point withEvent:nil] == host, @"Actual title UIControl must receive the hit");
+        WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, host, point);
+        WeChatTextReplaceAssertBoundRole(r, c, label, bar, item, 1, point);
+    });
+    for (NSString *mode in @[@"back_button", @"search_field", @"nested_button", @"same_word_body"]) {
+        WeChatTextReplaceNavigationRoleCase(window, [@"role_navigation_rejects_" stringByAppendingString:mode],
+            ^(UIView *root, UINavigationBar *bar, UINavigationItem *item, UIControl *host, UILabel *label, WeChatTextReplaceLongPressRecognizer *r) {
+            UIView *touchView = nil;
+            UIView *pointView = nil;
+            if ([mode isEqual:@"back_button"]) {
+                UIButton *back = [UIButton buttonWithType:UIButtonTypeSystem];
+                back.frame = CGRectMake(0, 0, 64, 32);
+                [back setTitle:label.text forState:UIControlStateNormal];
+                item.leftBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:back];
+                [bar layoutIfNeeded];
+                touchView = back;
+                pointView = back;
+            } else if ([mode isEqual:@"search_field"]) {
+                UITextField *field = [[UITextField alloc] initWithFrame:CGRectMake(0, 0, 140, 36)];
+                field.text = label.text;
+                item.titleView = field;
+                [bar layoutIfNeeded];
+                touchView = field;
+                pointView = field;
+            } else if ([mode isEqual:@"nested_button"]) {
+                UIButton *button = [[UIButton alloc] initWithFrame:host.bounds];
+                [host addSubview:button];
+                [button addSubview:label];
+                label.frame = CGRectInset(button.bounds, 4, 4);
+                touchView = host; // Even starting above the button must not bless its nested label.
+                pointView = label;
+            } else {
+                UIView *body = [[WeChatTextReplaceMessageCell alloc] initWithFrame:CGRectMake(0, 120, 300, 180)];
+                [root addSubview:body];
+                UILabel *sameText = WeChatTextReplaceLabel(body, CGRectMake(20, 30, 220, 60));
+                sameText.text = label.text;
+                touchView = body;
+                pointView = sameText;
+            }
+            WeChatTextReplaceRequire(touchView.window == window && pointView.window == window, @"Negative role fixture must remain in the live window");
+            WeChatTextReplaceRejectRoleTouch(r, touchView, WeChatTextReplaceRolePoint(pointView));
+        });
+    }
+    for (NSString *mode in @[@"top_item", @"title_view"]) {
+        WeChatTextReplaceNavigationRoleCase(window, [@"role_navigation_identity_rejects_replaced_" stringByAppendingString:mode],
+            ^(UIView *root, UINavigationBar *bar, UINavigationItem *item, UIControl *host, UILabel *label, WeChatTextReplaceLongPressRecognizer *r) {
+            (void)root;
+            CGPoint point = WeChatTextReplaceRolePoint(label);
+            WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, host, point);
+            WeChatTextReplaceAssertBoundRole(r, c, label, bar, item, 1, point);
+            if ([mode isEqual:@"top_item"]) {
+                UINavigationItem *replacement = [[UINavigationItem alloc] initWithTitle:item.title];
+                item.titleView = nil;
+                replacement.titleView = host;
+                [bar setItems:@[replacement] animated:NO];
+                [bar layoutIfNeeded];
+                WeChatTextReplaceRequire(bar.topItem != item && [label isDescendantOfView:bar],
+                    @"Top-item identity must change while the original label remains under the bar");
+                point = WeChatTextReplaceRolePoint(label);
+            } else {
+                UIControl *replacement = [[UIControl alloc] initWithFrame:host.bounds];
+                UILabel *sameText = WeChatTextReplaceLabel(replacement, CGRectInset(replacement.bounds, 4, 4));
+                sameText.text = label.text;
+                item.titleView = replacement;
+                [bar layoutIfNeeded];
+                WeChatTextReplaceRequire(item.titleView != host, @"Top-item title host must actually change");
+            }
+            WeChatTextReplaceExpectCandidate(r, c, point, nil);
+        });
+    }
+    for (NSString *mode in @[@"opaque", @"control", @"transparent", @"hidden", @"off_point", @"clipped", @"hidden_label"]) {
+        WeChatTextReplaceNavigationRoleCase(window, [@"role_navigation_geometry_revalidation_" stringByAppendingString:mode],
+            ^(UIView *root, UINavigationBar *bar, UINavigationItem *item, UIControl *host, UILabel *label, WeChatTextReplaceLongPressRecognizer *r) {
+            CGPoint point = WeChatTextReplaceRolePoint(label);
+            WeChatTextReplaceLongPressCandidate *c = WeChatTextReplaceAdmitCandidate(r, host, point);
+            WeChatTextReplaceAssertBoundRole(r, c, label, bar, item, 1, point);
+            BOOL allowed = [mode isEqual:@"transparent"] || [mode isEqual:@"hidden"] || [mode isEqual:@"off_point"];
+            if ([mode isEqual:@"clipped"]) {
+                host.clipsToBounds = YES;
+                label.frame = CGRectOffset(label.frame, host.bounds.size.width + 20, 0);
+                point = WeChatTextReplaceRolePoint(label);
+                WeChatTextReplaceRequire(!CGRectContainsPoint(host.bounds, [host convertPoint:point fromView:window]),
+                    @"Clipping fixture must keep the label's hit point outside the title host bounds");
+            }
+            else if ([mode isEqual:@"hidden_label"]) label.hidden = YES;
+            else {
+                CGRect frame = [label convertRect:label.bounds toView:root];
+                UIView *overlay = [mode isEqual:@"control"] ? [[UIControl alloc] initWithFrame:frame] : [[UIView alloc] initWithFrame:frame];
+                overlay.backgroundColor = [mode isEqual:@"transparent"] ? UIColor.clearColor : UIColor.blackColor;
+                if ([mode isEqual:@"hidden"]) overlay.hidden = YES;
+                if ([mode isEqual:@"off_point"]) overlay.frame = CGRectMake(280, 350, 20, 20);
+                [root addSubview:overlay];
+            }
+            WeChatTextReplaceExpectCandidate(r, c, point, allowed ? label : nil);
+        });
+    }
+}
+
 static void WeChatTextReplaceRunTests(UIWindow *window) {
     WeChatTextReplaceResults = [NSMutableArray array];
     WeChatTextReplaceCase(window, @"plain_multiline", ^(UIView *root) {
@@ -693,6 +1006,8 @@ static void WeChatTextReplaceRunTests(UIWindow *window) {
     }
     WeChatTextReplaceRunImageGeometryTests(window);
     WeChatTextReplaceRunCandidateTests(window);
+    WeChatTextReplaceRunNavigationRoleTests(window);
+    WeChatTextReplaceRunMemberRoleTests(window);
     NSUInteger failed = 0;
     NSMutableString *text = [NSMutableString string];
     for (NSDictionary *result in WeChatTextReplaceResults) {
@@ -705,7 +1020,7 @@ static void WeChatTextReplaceRunTests(UIWindow *window) {
         @"total": @(WeChatTextReplaceResults.count), @"failed": @(failed),
         @"passed": @(WeChatTextReplaceResults.count - failed), @"cases": WeChatTextReplaceResults,
         @"runtime": UIDevice.currentDevice.systemVersion,
-        @"scope": @"Real Simulator UIKit geometry and production search/delegate/recognizer candidate binding; direct revalidation helper/reset calls; test-double Store/editor/internal-view/touch; no HID, native long-press recognition, popup presentation or WeChat device validation"};
+        @"scope": @"Real Simulator UIKit geometry and production search/delegate/recognizer candidate binding; navigation UIKit and synthetic runtime member-role fixtures; direct revalidation helper/reset calls; test-double Store/editor/internal-view/touch; no HID, native long-press recognition, popup presentation or WeChat device validation"};
     NSURL *documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     NSError *error = nil;
     BOOL textOK = [text writeToURL:[documents URLByAppendingPathComponent:@"WeChatTextReplaceLongPressUIKit.txt"] atomically:YES encoding:NSUTF8StringEncoding error:&error];
