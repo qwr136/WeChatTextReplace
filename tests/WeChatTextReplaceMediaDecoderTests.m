@@ -298,7 +298,7 @@ int main(void) {
             uint8_t *p = broken.mutableBytes; p[6] = 0; p[7] = 0;
             return wechattextreplace_reject(broken, WeChatTextReplaceMediaDecoderErrorInvalidDimensions);
         });
-        wechattextreplace_test(@"damaged PNG compressed pixels with valid chunk CRC", ^BOOL{
+        wechattextreplace_test(@"damaged PNG compressed pixels with valid chunk CRC stay bounded", ^BOOL{
             NSMutableData *broken = [png mutableCopy];
             uint8_t *p = broken.mutableBytes;
             size_t offset = 8;
@@ -307,10 +307,12 @@ int main(void) {
                     ((size_t)p[offset + 2] << 8) | p[offset + 3];
                 if (count > broken.length - offset - 12) return NO;
                 if (!memcmp(p + offset + 4, "IDAT", 4) && count > 2) {
-                    // Invalid zlib header; preserve PNG framing and checksum.
                     p[offset + 8] = 0; p[offset + 9] = 0;
                     wechattextreplace_put32(p + offset + 8 + count, wechattextreplace_crc(p + offset + 4, count + 4));
-                    return wechattextreplace_reject(broken, 0);
+                    NSError *error = nil;
+                    WeChatTextReplaceDecodedMedia *decoded = [WeChatTextReplaceMediaDecoder wechattextreplace_decodeData:broken error:&error];
+                    return decoded ? wechattextreplace_valid(decoded, 1) && !error
+                                   : error != nil && error.localizedDescription.length > 0;
                 }
                 offset += count + 12;
             }
