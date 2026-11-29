@@ -137,7 +137,7 @@ def verify_trace_closure():
             raise RuntimeError('Diagnostic-enabled scenarios require recorded production events: ' + mode)
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'82#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'83#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -162,6 +162,10 @@ def verify_trace_closure():
             if len(successes) != required:
                 raise RuntimeError('Expected %d same-ID candidate/Began/popup closures for %s, got %d' % (required, mode, len(successes)))
             if mode == 'role_button':
+                if not all(any(line.startswith('role_probe kind=3 root=role_label ') and
+                               'attempt=1 first=matched ' in line and 'read=1' in line for line in lines)
+                           for lines in successes.values()):
+                    raise RuntimeError('The real button hold must record its same-ID precise admission probe')
                 if type(report.get('button_action_count')) is not int or report['button_action_count'] != 1:
                     raise RuntimeError('One real short tap must fire once; the subsequent hold must not fire the native button')
                 short_ids = [key for key, lines in candidates.items() if 'popup_present_requested' not in lines

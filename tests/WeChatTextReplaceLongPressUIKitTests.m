@@ -892,6 +892,50 @@ static UIButton *WeChatTextReplaceControlledButton(UIView *parent) {
     [b addSubview:b.wechattextreplace_fixtureLabel]; [parent addSubview:b];
     return b;
 }
+// 0.83 probes must observe the original getter path, including its attributed-title
+// double read, without synchronizing or repairing deliberately invalid UIKit labels.
+@interface WeChatTextReplaceCountingTitleButton : WeChatTextReplaceControlledTitleButton
+@property(nonatomic) NSUInteger wechattextreplace_labelReads;
+@property(nonatomic) NSUInteger wechattextreplace_currentReads;
+@property(nonatomic) NSUInteger wechattextreplace_attributedReads;
+@property(nonatomic, strong) NSAttributedString *wechattextreplace_fixtureAttributedTitle;
+@property(nonatomic, strong) id wechattextreplace_fixtureTitleObject;
+@end
+@implementation WeChatTextReplaceCountingTitleButton
+- (UILabel *)titleLabel {
+    self.wechattextreplace_labelReads++;
+    return self.wechattextreplace_fixtureTitleObject ?: [super titleLabel];
+}
+- (NSString *)currentTitle { self.wechattextreplace_currentReads++; return [super currentTitle]; }
+- (NSAttributedString *)currentAttributedTitle {
+    self.wechattextreplace_attributedReads++;
+    return self.wechattextreplace_fixtureAttributedTitle;
+}
+@end
+static WeChatTextReplaceCountingTitleButton *WeChatTextReplaceCountingButton(UIView *parent) {
+    WeChatTextReplaceCountingTitleButton *b = [[WeChatTextReplaceCountingTitleButton alloc] initWithFrame:CGRectMake(30, 40, 260, 80)];
+    b.wechattextreplace_fixtureTitle = @"fixture-title";
+    b.wechattextreplace_fixtureLabel = [[UILabel alloc] initWithFrame:CGRectMake(30, 20, 200, 40)];
+    b.wechattextreplace_fixtureLabel.text = b.wechattextreplace_fixtureTitle;
+    [b addSubview:b.wechattextreplace_fixtureLabel]; [parent addSubview:b];
+    return b;
+}
+static void WeChatTextReplaceResetTitleReads(WeChatTextReplaceCountingTitleButton *b) {
+    b.wechattextreplace_labelReads = 0;
+    b.wechattextreplace_currentReads = 0;
+    b.wechattextreplace_attributedReads = 0;
+}
+static NSArray<NSNumber *> *WeChatTextReplaceTitleReads(WeChatTextReplaceCountingTitleButton *b) {
+    return @[@(b.wechattextreplace_labelReads), @(b.wechattextreplace_currentReads), @(b.wechattextreplace_attributedReads)];
+}
+static void WeChatTextReplaceProbeRequire(BOOL condition, NSString *mode, NSString *message) {
+    WeChatTextReplaceRequire(condition, [NSString stringWithFormat:@"mode=%@ %@", mode, message]);
+}
+static BOOL WeChatTextReplaceSameRole(WeChatTextReplaceLabelRole *a, WeChatTextReplaceLabelRole *b) {
+    return (a == nil) == (b == nil) && a.wechattextreplace_kind == b.wechattextreplace_kind &&
+        a.wechattextreplace_label == b.wechattextreplace_label && a.wechattextreplace_owner == b.wechattextreplace_owner &&
+        a.wechattextreplace_identity == b.wechattextreplace_identity && a.wechattextreplace_titleHost == b.wechattextreplace_titleHost;
+}
 static NSMutableArray<NSString *> *WeChatTextReplaceFixtureObservations;
 static NSString *WeChatTextReplaceTitleSnapshot(UILabel *label, NSString *expected) {
     NSString *visible = label.attributedText != nil ? label.attributedText.string : label.text;
@@ -954,6 +998,208 @@ static void WeChatTextReplaceButtonRoleCase(UIWindow *window, NSString *name,
     return [super locationInView:view];
 }
 @end
+static void WeChatTextReplaceRunPreciseProbeTests(UIWindow *window) {
+    WeChatTextReplaceCase(window, @"probe_no_button_ancestor_keeps_title_unknown", ^(UIView *root) {
+        UIControl *control = [[UIControl alloc] initWithFrame:root.bounds]; [root addSubview:control];
+        UILabel *label = WeChatTextReplaceLabel(control, CGRectMake(30, 40, 200, 40));
+        CGPoint p = WeChatTextReplaceRolePoint(label);
+        WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+        WeChatTextReplaceRequire(wechattextreplace_roleAtPointWithProbe(label, p, probe) == nil &&
+            probe.wechattextreplace_attempted && [probe.wechattextreplace_reason isEqual:@"no_button_ancestor"] &&
+            !probe.wechattextreplace_titleRead && probe.wechattextreplace_titleObject == nil && probe.wechattextreplace_button == nil,
+            @"mode=no_button_ancestor nil identities must not imply a known title or a title match");
+        WeChatTextReplaceHitAudit *audit = [WeChatTextReplaceHitAudit new];
+        WeChatTextReplaceRequire(!wechattextreplace_longPressViewIsVisibleAtPoint(label, p, audit) &&
+            [audit.wechattextreplace_gate isEqual:@"control"] && audit.wechattextreplace_view == control && audit.wechattextreplace_visibilitySubject == label,
+            @"mode=no_button_ancestor generic control must remain excluded with exact control subject");
+    });
+    WeChatTextReplaceCase(window, @"probe_button_and_title_first_failure_reasons", ^(UIView *root) {
+        for (NSString *mode in @[@"button_disabled", @"button_hidden", @"button_low_alpha", @"button_detached", @"button_outside",
+                                 @"title_hidden", @"title_low_alpha", @"title_empty", @"title_too_long", @"title_outside",
+                                 @"current_title_empty", @"title_mismatch", @"matched"]) {
+            WeChatTextReplaceCountingTitleButton *b = WeChatTextReplaceCountingButton(root);
+            UILabel *label = b.wechattextreplace_fixtureLabel;
+            CGPoint p = WeChatTextReplaceRolePoint(label);
+            if ([mode isEqual:@"button_disabled"]) { b.enabled = NO; label.hidden = YES; }
+            if ([mode isEqual:@"button_hidden"]) { b.hidden = YES; b.alpha = 0; }
+            if ([mode isEqual:@"button_low_alpha"]) b.alpha = 0;
+            if ([mode isEqual:@"button_detached"]) [b removeFromSuperview];
+            if ([mode isEqual:@"button_outside"]) p = [root convertPoint:CGPointMake(310, 300) toView:window];
+            if ([mode isEqual:@"title_hidden"]) { label.hidden = YES; label.text = @"mismatch"; }
+            if ([mode isEqual:@"title_low_alpha"]) label.alpha = 0;
+            if ([mode isEqual:@"title_empty"]) label.text = @"";
+            if ([mode isEqual:@"title_too_long"]) label.text = [@"x" stringByPaddingToLength:257 withString:@"x" startingAtIndex:0];
+            if ([mode isEqual:@"title_outside"]) p = [b convertPoint:CGPointMake(2, 2) toView:window];
+            if ([mode isEqual:@"current_title_empty"]) b.wechattextreplace_fixtureTitle = @"";
+            if ([mode isEqual:@"title_mismatch"]) label.text = @"mismatch";
+            WeChatTextReplaceResetTitleReads(b);
+            WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+            WeChatTextReplaceLabelRole *role = wechattextreplace_buttonTitleRoleWithProbe(b, p, probe);
+            BOOL known = ![mode hasPrefix:@"button_"];
+            WeChatTextReplaceProbeRequire([probe.wechattextreplace_reason isEqual:mode] &&
+                probe.wechattextreplace_attempted && probe.wechattextreplace_button == b &&
+                probe.wechattextreplace_titleRead == known && probe.wechattextreplace_titleObject == (known ? label : nil),
+                mode, @"first failure / title-known / captured identities differ");
+            WeChatTextReplaceProbeRequire((role != nil) == [mode isEqual:@"matched"] &&
+                b.wechattextreplace_labelReads == (known ? 1U : 0U), mode, @"unexpected role or speculative titleLabel getter");
+            if (role) WeChatTextReplaceProbeRequire(role.wechattextreplace_label == label && role.wechattextreplace_owner == b &&
+                role.wechattextreplace_identity == label && role.wechattextreplace_kind == 3, mode, @"matched role identity changed");
+            [b removeFromSuperview];
+        }
+    });
+    WeChatTextReplaceCase(window, @"probe_title_object_type_and_descendant_reasons", ^(UIView *root) {
+        for (NSString *mode in @[@"title_not_label", @"title_not_descendant"]) {
+            WeChatTextReplaceCountingTitleButton *b = WeChatTextReplaceCountingButton(root);
+            CGPoint p = WeChatTextReplaceRolePoint(b.wechattextreplace_fixtureLabel);
+            id object = [mode isEqual:@"title_not_label"] ? [UIView new] : [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 30, 30)];
+            b.wechattextreplace_fixtureTitleObject = object;
+            WeChatTextReplaceResetTitleReads(b);
+            WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+            WeChatTextReplaceProbeRequire(wechattextreplace_buttonTitleRoleWithProbe(b, p, probe) == nil &&
+                [probe.wechattextreplace_reason isEqual:mode] && probe.wechattextreplace_titleRead &&
+                probe.wechattextreplace_titleObject == object && [WeChatTextReplaceTitleReads(b) isEqual:@[@1, @0, @0]],
+                mode, @"invalid public title object must be known, rejected, and never read as current title");
+            [b removeFromSuperview];
+        }
+    });
+    WeChatTextReplaceCase(window, @"probe_chat_input_and_bar_contexts_stay_rejected", ^(UIView *root) {
+        NSArray *classes = @[WeChatTextReplaceMessageCell.class, UINavigationBar.class, UITabBar.class,
+                             UITextField.class, UITextView.class, UIView.class];
+        NSArray *reasons = @[@"chat_context", @"nav_bar", @"tab_bar", @"text_field", @"text_view", @"internal"];
+        for (NSUInteger i = 0; i < classes.count; i++) {
+            NSString *mode = reasons[i];
+            UIView *ancestor = [[classes[i] alloc] initWithFrame:root.bounds]; [root addSubview:ancestor];
+            if ([mode isEqual:@"internal"]) wechattextreplace_markInternalView(ancestor);
+            WeChatTextReplaceCountingTitleButton *b = WeChatTextReplaceCountingButton(ancestor);
+            CGPoint p = WeChatTextReplaceRolePoint(b.wechattextreplace_fixtureLabel);
+            WeChatTextReplaceResetTitleReads(b);
+            WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+            WeChatTextReplaceProbeRequire(wechattextreplace_roleAtPointWithProbe(b, p, probe) == nil &&
+                [probe.wechattextreplace_reason isEqual:mode] && !probe.wechattextreplace_titleRead &&
+                probe.wechattextreplace_titleObject == nil && [WeChatTextReplaceTitleReads(b) isEqual:@[@0, @0, @0]],
+                mode, @"excluded context must reject before public title getters");
+            if (![mode isEqual:@"chat_context"]) WeChatTextReplaceProbeRequire(probe.wechattextreplace_barrier == ancestor,
+                mode, @"barrier must identify the actual excluded ancestor");
+            [ancestor removeFromSuperview];
+        }
+    });
+}
+static void WeChatTextReplaceRunProbeInvariantTests(UIWindow *window) {
+    WeChatTextReplaceCase(window, @"probe_ancestor_visibility_gate_first_fail_subject", ^(UIView *root) {
+        for (NSString *mode in @[@"hidden", @"hidden_control", @"low_alpha", @"internal", @"control", @"text_view"]) {
+            WeChatTextReplaceCountingTitleButton *b = WeChatTextReplaceCountingButton(root);
+            UILabel *label = b.wechattextreplace_fixtureLabel;
+            CGPoint p = WeChatTextReplaceRolePoint(label);
+            WeChatTextReplaceLabelRole *role = wechattextreplace_buttonTitleRole(b, p);
+            WeChatTextReplaceProbeRequire(role != nil, mode, @"visible fixture must first match role3");
+            Class cls = [mode isEqual:@"text_view"] ? UITextView.class : ([mode isEqual:@"hidden"] ? UIView.class : UIControl.class);
+            UIView *ancestor = [[cls alloc] initWithFrame:root.bounds]; [root addSubview:ancestor]; [ancestor addSubview:b];
+            if ([mode hasPrefix:@"hidden"]) { ancestor.hidden = YES; ancestor.alpha = 0; }
+            if ([mode isEqual:@"low_alpha"]) { ancestor.alpha = 0; wechattextreplace_markInternalView(ancestor); }
+            if ([mode isEqual:@"internal"]) wechattextreplace_markInternalView(ancestor);
+            NSString *gate = [mode isEqual:@"hidden_control"] ? @"hidden" : mode;
+            WeChatTextReplaceHitAudit *audit = [WeChatTextReplaceHitAudit new]; audit.wechattextreplace_role = role;
+            WeChatTextReplaceProbeRequire(!wechattextreplace_longPressViewIsVisibleAtPoint(label, p, audit) &&
+                [audit.wechattextreplace_gate isEqual:gate] && audit.wechattextreplace_view == ancestor &&
+                audit.wechattextreplace_visibilitySubject == label && audit.wechattextreplace_decisive, mode, @"hidden/alpha/internal/control/text-view must not be conflated");
+            if ([mode hasPrefix:@"hidden"] || [mode isEqual:@"control"]) {
+                WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+                WeChatTextReplaceProbeRequire(wechattextreplace_buttonTitleRoleWithProbe(b, p, probe) != nil &&
+                    [probe.wechattextreplace_reason isEqual:@"matched"], mode, @"role identity may match while non-owner ancestor still blocks");
+            }
+            [ancestor removeFromSuperview];
+        }
+    });
+    WeChatTextReplaceCase(window, @"probe_nil_and_enabled_getter_counts_role_identity_equal", ^(UIView *root) {
+        for (NSString *mode in @[@"plain", @"attributed", @"disabled", @"hidden_title", @"mismatch"]) {
+            WeChatTextReplaceCountingTitleButton *b = WeChatTextReplaceCountingButton(root);
+            UILabel *label = b.wechattextreplace_fixtureLabel;
+            if ([mode isEqual:@"attributed"]) {
+                b.wechattextreplace_fixtureAttributedTitle = [[NSAttributedString alloc] initWithString:@"attributed-fixture"];
+                label.attributedText = b.wechattextreplace_fixtureAttributedTitle;
+            }
+            if ([mode isEqual:@"disabled"]) b.enabled = NO;
+            if ([mode isEqual:@"hidden_title"]) label.hidden = YES;
+            if ([mode isEqual:@"mismatch"]) label.text = @"mismatch";
+            CGPoint p = WeChatTextReplaceRolePoint(label);
+            for (NSNumber *combined in @[@NO, @YES]) {
+                NSString *context = [NSString stringWithFormat:@"%@/%@", mode, combined.boolValue ? @"roleAtPoint" : @"buttonTitleRole"];
+                WeChatTextReplaceTestDiagnosticEnabled = NO;
+                WeChatTextReplaceResetTitleReads(b);
+                WeChatTextReplaceLabelRole *off = combined.boolValue ? wechattextreplace_roleAtPointWithProbe(b, p, nil) : wechattextreplace_buttonTitleRoleWithProbe(b, p, nil);
+                NSArray *offReads = WeChatTextReplaceTitleReads(b);
+                WeChatTextReplaceTestDiagnosticEnabled = YES;
+                WeChatTextReplaceResetTitleReads(b);
+                WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+                WeChatTextReplaceLabelRole *on = combined.boolValue ? wechattextreplace_roleAtPointWithProbe(b, p, probe) : wechattextreplace_buttonTitleRoleWithProbe(b, p, probe);
+                WeChatTextReplaceProbeRequire(WeChatTextReplaceSameRole(off, on) && [offReads isEqual:WeChatTextReplaceTitleReads(b)],
+                    context, @"ON probe must preserve OFF nil-probe getter counts and every role identity");
+                WeChatTextReplaceHitAudit *snapshot = [WeChatTextReplaceHitAudit new];
+                snapshot.wechattextreplace_gate = @"control";
+                snapshot.wechattextreplace_view = b;
+                snapshot.wechattextreplace_visibilitySubject = label;
+                NSString *roleLine = wechattextreplace_roleProbeSummary(b, on, probe);
+                NSString *ancestorLine = wechattextreplace_ancestorProbeSummary(snapshot, probe);
+                WeChatTextReplaceProbeRequire([offReads isEqual:WeChatTextReplaceTitleReads(b)] &&
+                    [ancestorLine containsString:probe.wechattextreplace_titleRead ? @"title_known=1 same=1" : @"title_known=0 same=-1"] &&
+                    roleLine.length <= 210 && ancestorLine.length <= 210 &&
+                    ![roleLine containsString:@"attributed-fixture"] && ![ancestorLine containsString:@"attributed-fixture"],
+                    context, @"summary must not call title getters, confuse unknown identity, expose text or overflow the log limit");
+                if (WeChatTextReplaceFixtureObservations == nil) WeChatTextReplaceFixtureObservations = [NSMutableArray array];
+                [WeChatTextReplaceFixtureObservations addObject:roleLine];
+                [WeChatTextReplaceFixtureObservations addObject:ancestorLine];
+                WeChatTextReplaceResetTitleReads(b);
+                WeChatTextReplaceLabelRole *wrapped = combined.boolValue ? wechattextreplace_roleAtPoint(b, p) : wechattextreplace_buttonTitleRole(b, p);
+                NSArray *expected = [mode isEqual:@"disabled"] ? @[@0, @0, @0] :
+                    ([mode isEqual:@"hidden_title"] ? @[@1, @0, @0] : ([mode isEqual:@"attributed"] ? @[@1, @0, @2] : @[@1, @1, @1]));
+                WeChatTextReplaceProbeRequire(WeChatTextReplaceSameRole(off, wrapped) && [offReads isEqual:WeChatTextReplaceTitleReads(b)] && [offReads isEqual:expected],
+                    context, @"wrapper must preserve baseline short-circuit getter counts, not merely agree after a shared regression");
+                WeChatTextReplaceProbeRequire(label.hidden == [mode isEqual:@"hidden_title"] &&
+                    (![mode isEqual:@"mismatch"] || ![label.text isEqual:b.wechattextreplace_fixtureTitle]), context, @"diagnostics must not repair negative fixture state");
+            }
+            [b removeFromSuperview];
+        }
+    });
+    WeChatTextReplaceCase(window, @"probe_role_nil_ordinary_search_preserves_n_gt_one_front_zero", ^(UIView *root) {
+        UIView *wrapper = [[UIView alloc] initWithFrame:root.bounds]; [root addSubview:wrapper];
+        UILabel *label = WeChatTextReplaceLabel(wrapper, CGRectMake(30, 40, 200, 40));
+        CGPoint p = WeChatTextReplaceRolePoint(label);
+        WeChatTextReplaceButtonProbe *probe = [WeChatTextReplaceButtonProbe new];
+        WeChatTextReplaceRequire(wechattextreplace_roleAtPointWithProbe(wrapper, p, probe) == nil &&
+            [probe.wechattextreplace_reason isEqual:@"no_button_ancestor"], @"mode=ordinary label must not become a button role");
+        WeChatTextReplaceHitAudit *audit = [WeChatTextReplaceHitAudit new];
+        WeChatTextReplaceRequire(wechattextreplace_findTextLabelInViewAudited(wrapper, p, audit) == label &&
+            audit.wechattextreplace_role == nil && audit.wechattextreplace_visited > 1 && !audit.wechattextreplace_frontSibling &&
+            !audit.wechattextreplace_decisive && audit.wechattextreplace_gate == nil && audit.wechattextreplace_visibilitySubject == nil,
+            @"mode=ordinary preserve role=nil identity, n>1, front=0, and no fabricated visibility failure");
+        [label removeFromSuperview];
+        UIControl *blocked = [[UIControl alloc] initWithFrame:wrapper.bounds]; [wrapper addSubview:blocked];
+        WeChatTextReplaceLabel(blocked, CGRectMake(30, 40, 200, 40));
+        audit = [WeChatTextReplaceHitAudit new];
+        WeChatTextReplaceRequire(wechattextreplace_findTextLabelInViewAudited(wrapper, p, audit) == nil &&
+            audit.wechattextreplace_role == nil && audit.wechattextreplace_visited > 1 && !audit.wechattextreplace_frontSibling &&
+            audit.wechattextreplace_decisive && [audit.wechattextreplace_reason isEqual:@"excluded_view"],
+            @"mode=ordinary_control preserve rejected role=nil search n>1/front=0 without widening UIControl");
+    });
+    WeChatTextReplaceCase(window, @"probe_role_point_reason_wrapper_preserves_original_thresholds", ^(UIView *root) {
+        for (NSString *mode in @[@"title_hidden", @"title_low_alpha", @"title_empty", @"title_too_long", @"title_outside", @"exact_256", @"alpha_above_cutoff"]) {
+            UILabel *label = WeChatTextReplaceLabel(root, CGRectMake(30, 40, 200, 40));
+            CGPoint p = WeChatTextReplaceRolePoint(label);
+            if ([mode isEqual:@"title_hidden"]) label.hidden = YES;
+            if ([mode isEqual:@"title_low_alpha"]) label.alpha = 0;
+            if ([mode isEqual:@"alpha_above_cutoff"]) label.alpha = 0.02;
+            if ([mode isEqual:@"title_empty"]) label.text = @"";
+            if ([mode isEqual:@"title_too_long"] || [mode isEqual:@"exact_256"]) label.text = [@"x" stringByPaddingToLength:[mode isEqual:@"exact_256"] ? 256 : 257 withString:@"x" startingAtIndex:0];
+            if ([mode isEqual:@"title_outside"]) p = [root convertPoint:CGPointMake(310, 300) toView:window];
+            NSString *reason = nil;
+            BOOL actual = wechattextreplace_rolePointContainsWithReason(label, p, window, &reason);
+            BOOL expected = [mode isEqual:@"exact_256"] || [mode isEqual:@"alpha_above_cutoff"];
+            WeChatTextReplaceProbeRequire(actual == expected && actual == wechattextreplace_rolePointContains(label, p, window) &&
+                (actual || [reason isEqual:mode]), mode, @"shared point predicate must preserve thresholds and exact first rejection");
+            [label removeFromSuperview];
+        }
+    });
+}
 static void WeChatTextReplaceRunButtonRoleTests(UIWindow *window) {
     for (NSString *mode in @[@"recognizer_disabled", @"switch_off"]) {
         WeChatTextReplaceCase(window, [@"role_button_should_begin_early_rejects_" stringByAppendingString:mode], ^(UIView *root) {
@@ -1329,6 +1575,8 @@ static void WeChatTextReplaceRunTests(UIWindow *window) {
     WeChatTextReplaceRunNavigationRoleTests(window);
     WeChatTextReplaceRunMemberRoleTests(window);
     WeChatTextReplaceRunButtonRoleTests(window);
+    WeChatTextReplaceRunPreciseProbeTests(window);
+    WeChatTextReplaceRunProbeInvariantTests(window);
     NSUInteger failed = 0;
     NSMutableString *text = [NSMutableString string];
     for (NSDictionary *result in WeChatTextReplaceResults) {
