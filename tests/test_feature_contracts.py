@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.79"', manager)
+        self.assertIn('wechattextreplace_version = @"0.80"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -95,7 +95,8 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('requireGestureRecognizerToFail:gestureRecognizer', long_press)
         self.assertIn('shouldRecognizeSimultaneouslyWithGestureRecognizer:', long_press)
         self.assertIn('wechattextreplace_findTextLabelInViewAudited(touch.view, point, audit)', long_press)
-        self.assertIn('wechattextreplace_findTextLabelInViewAudited(hitView, point, audit)', long_press)
+        self.assertIn('wechattextreplace_findTextLabelInViewAudited(label, point, audit)', long_press)
+        self.assertNotIn('wechattextreplace_findTextLabelInViewAudited(hitView, point, audit)', long_press)
         self.assertNotIn('wechattextreplace_findTextLabelInView(window, point)', long_press)
         self.assertNotIn('textRectForBounds:label.bounds', long_press)
         self.assertIn('touch.window != gestureWindow', long_press)
@@ -157,6 +158,25 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('stage.length > 224', STORE.read_text())
         self.assertIn('sh tests/run_long_press_e2e_tests.sh', (ROOT / '.github/workflows/build.yml').read_text())
 
+    def test_bound_candidate_survives_hit_drift_but_not_stale_identity(self):
+        source = LONG_PRESS.read_text()
+        header = (ROOT / 'Sources/WeChatTextReplaceLongPressRecognizer.h').read_text()
+        recognizer = (ROOT / 'Sources/WeChatTextReplaceLongPressRecognizer.m').read_text()
+        for field in ('label', 'root', 'window', 'presenter', 'labelParent', 'rootParent'):
+            self.assertRegex(header, r'\(nonatomic, weak, nullable\)[^;]+wechattextreplace_' + field + r';')
+        self.assertIn('if (tracing.wechattextreplace_candidate == nil)', source)
+        self.assertIn('recognizer.wechattextreplace_candidate != candidate', source)
+        self.assertIn('recognizer.wechattextreplace_traceID != traceID', source)
+        self.assertIn('isEqualToString:candidate.wechattextreplace_text', source)
+        self.assertIn('isDescendantOfView:root', source)
+        self.assertIn('candidate.wechattextreplace_requested = YES', source)
+        self.assertIn('for (UIView *front in label.subviews.reverseObjectEnumerator)', source)
+        self.assertIn('if (childLabel != nil || childBlocked)', source)
+        self.assertIn('wechattextreplace_revalidateCandidate(strongRecognizer, candidate, currentPoint, @"present")', source)
+        self.assertIn('_wechattextreplace_candidate = nil;', recognizer)
+        self.assertNotIn('wechattextreplace_findTextLabelInViewAudited(hitView, point, audit)', source)
+        self.assertNotIn('allowableMovement =', source)
+
     def test_long_press_disabled_by_default_and_independent_from_double_tap(self):
         store = STORE.read_text(encoding='utf-8')
         settings = (ROOT / 'Sources/WeChatTextReplaceSettings.m').read_text(encoding='utf-8')
@@ -211,7 +231,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.79"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.80"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -241,7 +261,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.79')
+        self.assertEqual(manifest['version'], '0.80')
 
 
 if __name__ == '__main__':

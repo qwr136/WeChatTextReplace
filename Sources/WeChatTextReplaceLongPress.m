@@ -51,7 +51,7 @@ static NSString *wechattextreplace_longPressClassCode(id object) {
 
 static void wechattextreplace_traceEvent(NSUInteger traceID, NSString *event) {
     if (traceID == 0 || event.length == 0) return;
-    NSString *stage = [NSString stringWithFormat:@"79#%lu %@", (unsigned long)traceID, event];
+    NSString *stage = [NSString stringWithFormat:@"80#%lu %@", (unsigned long)traceID, event];
     if (stage.length > 224) stage = [stage substringToIndex:224];
     [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_recordLongPressDiagnosticStage:stage];
 }
@@ -279,6 +279,73 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
     return wechattextreplace_visibleControllerFrom(window.rootViewController, window);
 }
 
+// A new hit-test leaf is only a safety observation, never a replacement target.
+static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPressRecognizer *recognizer,
+                                                       WeChatTextReplaceLongPressCandidate *candidate,
+                                                       CGPoint point, NSString *phase) {
+    NSUInteger traceID = candidate.wechattextreplace_traceID;
+    UILabel *label = candidate.wechattextreplace_label;
+    UIView *root = candidate.wechattextreplace_root;
+    UIWindow *window = candidate.wechattextreplace_window;
+    NSString *reason = nil;
+    if (candidate == nil || traceID == 0 || recognizer.wechattextreplace_candidate != candidate ||
+        recognizer.wechattextreplace_traceID != traceID) reason = @"stale_trace";
+    else if (label == nil || root == nil || window == nil || recognizer.view != window ||
+             label.window != window || root.window != window || window.hidden ||
+             window.windowLevel != UIWindowLevelNormal) reason = @"detached";
+    else if (label.superview != candidate.wechattextreplace_labelParent ||
+             root.superview != candidate.wechattextreplace_rootParent ||
+             (label != root && ![label isDescendantOfView:root])) reason = @"reparented";
+    else {
+        NSString *text = label.attributedText != nil ? label.attributedText.string : label.text;
+        if (text.length == 0 || text.length > 256 || ![text isEqualToString:candidate.wechattextreplace_text])
+            reason = @"text_changed";
+        else if (candidate.wechattextreplace_presenter == nil ||
+                 wechattextreplace_longPressPresenter(label, window) != candidate.wechattextreplace_presenter ||
+                 candidate.wechattextreplace_presenter.view.window != window ||
+                 wechattextreplace_longPressExcludedResponderChain(root)) reason = @"context_changed";
+    }
+    if (reason != nil) {
+        wechattextreplace_traceEvent(traceID ?: recognizer.wechattextreplace_traceID,
+            [NSString stringWithFormat:@"candidate_reject phase=%@ reason=%@", phase, reason]);
+        return nil;
+    }
+    UIView *hit = [window hitTest:point withEvent:nil];
+    WeChatTextReplaceHitAudit *audit = [WeChatTextReplaceHitAudit new];
+    if (hit == nil || wechattextreplace_longPressExcludedResponderChain(hit) ||
+        !wechattextreplace_longPressViewIsVisibleAtPoint(hit, point, audit)) {
+        wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_reject phase=%@ reason=hit_context c=%@",
+            phase, wechattextreplace_longPressClassCode(hit)]);
+        return nil;
+    }
+    // UILabel may itself gain children during the hold. Those paint over its text
+    // and are not covered by the ancestor-sibling audit; never select their labels.
+    NSUInteger childBudget = 512;
+    for (UIView *front in label.subviews.reverseObjectEnumerator) {
+        BOOL childBlocked = NO;
+        UILabel *childLabel = wechattextreplace_findTextLabelInViewWithState(front, point, 0,
+            &childBudget, &childBlocked, audit);
+        if (childLabel != nil || childBlocked) {
+            if (childLabel != nil) wechattextreplace_noteHit(audit, @"child_label", childLabel, point, YES);
+            wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_reject phase=%@ child_cover %@",
+                phase, wechattextreplace_hitSummary(audit)]);
+            return nil;
+        }
+    }
+    // Starting at the original label still runs ancestor clipping/controls/chat and
+    // foreground-sibling checks to the window. It cannot select a different label.
+    audit = [WeChatTextReplaceHitAudit new];
+    UILabel *verified = wechattextreplace_findTextLabelInViewAudited(label, point, audit);
+    if (verified != label) {
+        wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_reject phase=%@ %@", phase,
+            wechattextreplace_hitSummary(audit)]);
+        return nil;
+    }
+    wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_revalidated phase=%@ root=%@ hit=%@ drift=%d",
+        phase, wechattextreplace_longPressClassCode(root), wechattextreplace_longPressClassCode(hit), hit != root]);
+    return label;
+}
+
 @implementation WeChatTextReplaceLongPressDelegate
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
@@ -321,7 +388,21 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
         wechattextreplace_traceEvent(traceID, [@"reject " stringByAppendingString:wechattextreplace_hitSummary(audit)]);
         return NO;
     }
+    if (tracing == nil) return NO;
     if (tracing.wechattextreplace_traceID == 0) [tracing wechattextreplace_prepareTrace:traceID];
+    // Do not replace the first finger's target with a later touch in the sequence.
+    if (tracing.wechattextreplace_candidate == nil) {
+        WeChatTextReplaceLongPressCandidate *candidate = [WeChatTextReplaceLongPressCandidate new];
+        candidate.wechattextreplace_label = label;
+        candidate.wechattextreplace_root = touch.view;
+        candidate.wechattextreplace_labelParent = label.superview;
+        candidate.wechattextreplace_rootParent = touch.view.superview;
+        candidate.wechattextreplace_window = touch.window;
+        candidate.wechattextreplace_presenter = wechattextreplace_longPressPresenter(label, touch.window);
+        candidate.wechattextreplace_text = label.attributedText != nil ? label.attributedText.string : label.text;
+        candidate.wechattextreplace_traceID = traceID;
+        tracing.wechattextreplace_candidate = candidate;
+    }
     wechattextreplace_traceEvent(traceID, @"touch_text_candidate");
     // On an eligible non-chat label, make native long-press menus wait for this quick-add gesture.
     for (UIView *ancestor = touch.view; ancestor != nil; ancestor = ancestor.superview) {
@@ -350,60 +431,54 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
 - (void)wechattextreplace_handleLongPress:(UILongPressGestureRecognizer *)recognizer {
     if (recognizer.state != UIGestureRecognizerStateBegan) return;
-    NSUInteger traceID = wechattextreplace_tracingRecognizer(recognizer).wechattextreplace_traceID;
+    WeChatTextReplaceLongPressRecognizer *tracing = wechattextreplace_tracingRecognizer(recognizer);
+    NSUInteger traceID = tracing.wechattextreplace_traceID;
     wechattextreplace_traceEvent(traceID, @"gesture_began");
     if (![NSThread isMainThread] ||
         ![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled]) {
         wechattextreplace_traceEvent(traceID, @"gesture_rejected_disabled_or_thread");
         return;
     }
-    UIWindow *window = (UIWindow *)recognizer.view;
-    if (![window isKindOfClass:UIWindow.class] || window.isHidden ||
-        window.windowLevel != UIWindowLevelNormal) {
+    WeChatTextReplaceLongPressCandidate *candidate = tracing.wechattextreplace_candidate;
+    if (candidate == nil || candidate.wechattextreplace_requested) {
+        wechattextreplace_traceEvent(traceID, @"gesture_rejected_missing_or_consumed_candidate");
         return;
     }
+    UIWindow *window = candidate.wechattextreplace_window;
+    if (window == nil || window != recognizer.view) return;
     CGPoint point = [recognizer locationInView:window];
-    UIView *hitView = [window hitTest:point withEvent:nil];
-    if (hitView == nil || wechattextreplace_isInternalView(hitView) ||
-        [hitView isKindOfClass:UIControl.class] || [hitView isKindOfClass:UITextField.class] ||
-        [hitView isKindOfClass:UITextView.class] ||
-        wechattextreplace_longPressExcludedResponderChain(hitView)) {
-        wechattextreplace_traceEvent(traceID, @"gesture_rejected_hit_view");
-        return;
-    }
-    WeChatTextReplaceHitAudit *audit = [WeChatTextReplaceHitAudit new];
-    UILabel *label = wechattextreplace_findTextLabelInViewAudited(hitView, point, audit);
-    if (label == nil) {
-        wechattextreplace_traceEvent(traceID, [@"began_reject " stringByAppendingString:wechattextreplace_hitSummary(audit)]);
-        return;
-    }
+    UILabel *label = wechattextreplace_revalidateCandidate(tracing, candidate, point, @"began");
+    if (label == nil) return;
     wechattextreplace_traceEvent(traceID, @"gesture_label_matched");
-    NSString *originalText = [(label.attributedText != nil ? label.attributedText.string : label.text) copy];
-    if (originalText.length == 0 || originalText.length > 256) {
-        return;
-    }
-    UIViewController *presenter = wechattextreplace_longPressPresenter(hitView, window);
+    UIViewController *presenter = candidate.wechattextreplace_presenter;
     if (presenter == nil || wechattextreplace_longPressExcludedResponderChain(presenter) ||
         presenter.presentedViewController != nil || presenter.isBeingDismissed || presenter.isBeingPresented ||
         presenter.view.window != window) {
         wechattextreplace_traceEvent(traceID, @"gesture_rejected_presenter");
         return;
     }
+    candidate.wechattextreplace_requested = YES;
+    __weak WeChatTextReplaceLongPressRecognizer *weakRecognizer = tracing;
     __weak UIViewController *weakPresenter = presenter;
     __weak UIWindow *weakWindow = window;
     dispatch_async(dispatch_get_main_queue(), ^{
+        WeChatTextReplaceLongPressRecognizer *strongRecognizer = weakRecognizer;
         UIViewController *strongPresenter = weakPresenter;
         UIWindow *strongWindow = weakWindow;
-        if (strongPresenter == nil || strongWindow == nil || !strongWindow.isKeyWindow ||
+        UIGestureRecognizerState state = strongRecognizer.state;
+        if (strongRecognizer == nil || strongPresenter == nil || strongWindow == nil || !strongWindow.isKeyWindow ||
+            (state != UIGestureRecognizerStateBegan && state != UIGestureRecognizerStateChanged) ||
             ![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled] ||
             strongPresenter.presentedViewController != nil || strongPresenter.isBeingDismissed ||
             strongPresenter.isBeingPresented || strongPresenter.view.window != strongWindow) {
             wechattextreplace_traceEvent(traceID, @"popup_rejected_state_changed");
             return;
         }
+        CGPoint currentPoint = [strongRecognizer locationInView:strongWindow];
+        if (wechattextreplace_revalidateCandidate(strongRecognizer, candidate, currentPoint, @"present") == nil) return;
         wechattextreplace_traceEvent(traceID, @"popup_present_requested");
         [WeChatTextReplaceRulesController wechattextreplace_presentQuickAddRuleFrom:strongPresenter
-                                                                       originalText:originalText];
+                                                                       originalText:candidate.wechattextreplace_text];
     });
 }
 

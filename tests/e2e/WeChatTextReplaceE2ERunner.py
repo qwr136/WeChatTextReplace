@@ -14,13 +14,16 @@ from WeChatTextReplaceE2EProject import BUNDLE, generate
 
 START = time.monotonic()
 START_WALL = time.time()
-DEADLINE = START + 300
+DEADLINE = START + 450
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else ROOT / 'artifacts/WeChatTextReplaceLongPressE2E'
 ACTIVE = None
 LOG = None
 UDID = None
 COMMAND_INDEX = 0
+MODES = ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled', 'drift',
+         'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled')
+TEST_COUNT = len(MODES)
 
 def remaining():
     return max(0.0, DEADLINE - time.monotonic())
@@ -34,7 +37,7 @@ def stop():
 
 def alarm(signum, frame):
     stop()
-    raise TimeoutError('WeChatTextReplace E2E total 300-second timeout')
+    raise TimeoutError('WeChatTextReplace E2E total 450-second timeout')
 
 def run(*args, budget=None):
     global ACTIVE, COMMAND_INDEX
@@ -76,7 +79,7 @@ def collect_diagnostics():
                 continue
             shutil.copy2(path, destination / path.name)
             copied.add(path.name)
-        expected = {'WeChatTextReplaceE2E-' + mode + '.json' for mode in ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled')}
+        expected = {'WeChatTextReplaceE2E-' + mode + '.json' for mode in MODES}
         return expected <= copied
     except Exception as error:
         LOG.write('Diagnostic collection failed: ' + str(error) + '\n')
@@ -85,14 +88,14 @@ def collect_diagnostics():
 
 def verify_trace_closure():
     if not collect_diagnostics():
-        raise RuntimeError('All five current host diagnostic files are required')
+        raise RuntimeError('All %d current host diagnostic files are required' % TEST_COUNT)
     checks = {}
-    for mode in ('plain', 'empty_image', 'short_tap'):
+    for mode in MODES:
         path = OUT / 'WeChatTextReplace-host-diagnostics' / ('WeChatTextReplaceE2E-' + mode + '.json')
         report = json.loads(path.read_text())
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'79#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'80#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -108,11 +111,53 @@ def verify_trace_closure():
                 begins = [line for line in lines if 'lifecycle_touches_began' in line]
                 if not all('maxDistance=0.00' in line for line in begins):
                     raise RuntimeError('New short-tap movement baseline was not reset')
+        elif mode in ('plain', 'empty_image', 'drift'):
+            successes = {key: lines for key, lines in candidates.items()
+                         if all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
+                         and any('lifecycle_' in line for line in lines)}
+            required = 3 if mode == 'drift' else 1
+            if len(successes) != required:
+                raise RuntimeError('Expected %d same-ID candidate/Began/popup closures for %s, got %d' % (required, mode, len(successes)))
+            if mode == 'drift':
+                for key, lines in successes.items():
+                    if not all(any('candidate_revalidated' in line and 'phase=' + phase in line and 'drift=1' in line for line in lines)
+                               for phase in ('began', 'present')):
+                        raise RuntimeError('Drift must revalidate the bound candidate at Began and presentation with drift=1 under ID ' + key)
         else:
-            if not any(all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
-                       and any('lifecycle_' in line for line in lines) for lines in candidates.values()):
-                raise RuntimeError('Candidate/Began/popup/lifecycle do not share an ID for ' + mode)
-        checks[mode] = {'candidate_ids': list(candidates), 'status': 'PASS'}
+            if any('popup_present_requested' in lines for lines in groups.values()):
+                raise RuntimeError('A rejection scenario requested a production popup: ' + mode)
+            if mode.startswith('late_') and not candidates:
+                raise RuntimeError('Late mutation must occur after a real admitted candidate: ' + mode)
+        if mode == 'drift' or mode.startswith('late_'):
+            mutations = report.get('mutations', [])
+            expected_count = 3 if mode == 'drift' else 1
+            if len(mutations) != expected_count or [item['press_index'] for item in mutations] != list(range(1, expected_count + 1)):
+                raise RuntimeError('Real touchesBegan mutation count mismatch for ' + mode)
+            for item in mutations:
+                if (item['initial_hit_class'] != 'WeChatTextReplaceE2EMutatingContainer'
+                        or item['initial_touch_view_class'] != 'WeChatTextReplaceE2EMutatingContainer'
+                        or item['touch_view_class_after'] != 'WeChatTextReplaceE2EMutatingContainer'
+                        or item['touch_still_original'] is not True
+                        or not (0.10 <= item['delay_seconds'] < 0.60)):
+                    raise RuntimeError('Mutation did not occur between actual touch-down and Began: ' + mode)
+                if mode in ('drift', 'late_black', 'late_control'):
+                    expected_hit = 'UIControl' if mode == 'late_control' else 'WeChatTextReplaceE2EDriftOverlay'
+                    if (item['hit_is_overlay'] is not True or item['mutated_hit_class'] != expected_hit
+                            or item['overlay_interactive'] is not True or item['overlay_children'] != 0):
+                        raise RuntimeError('Actual window hitTest did not drift to an interactive label-free overlay: ' + mode)
+                if mode == 'drift' and (item['overlay_is_control'] is not False or item['overlay_opaque'] is not False):
+                    raise RuntimeError('Drift fixture must be a transparent non-control view')
+                if mode == 'late_text' and item['text_unchanged'] is not False:
+                    raise RuntimeError('Late text mutation did not execute')
+                if mode == 'late_remove' and item['label_attached'] is not False:
+                    raise RuntimeError('Late label removal did not execute')
+                if mode == 'late_black' and item['overlay_opaque'] is not True:
+                    raise RuntimeError('Late black obstruction did not execute')
+                if mode == 'late_control' and item['overlay_is_control'] is not True:
+                    raise RuntimeError('Late UIControl obstruction did not execute')
+                if mode == 'late_disabled' and item['enabled'] is not False:
+                    raise RuntimeError('Late switch disable did not execute')
+        checks[mode] = {'candidate_ids': list(candidates), 'process_id': report.get('process_id'), 'status': 'PASS'}
     (OUT / 'WeChatTextReplaceE2E-trace-closure.json').write_text(json.dumps(checks, indent=2) + '\n')
 
 def main():
@@ -161,11 +206,11 @@ def main():
         'CODE_SIGNING_ALLOWED=NO', budget=remaining() - 25)
     summary = json.loads(run('xcrun', 'xcresulttool', 'get', 'test-results', 'summary', '--path', result))
     (OUT / 'WeChatTextReplaceE2E-summary.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False) + '\n')
-    if (summary.get('totalTestCount') != 5 or summary.get('passedTests') != 5
+    if (summary.get('totalTestCount') != TEST_COUNT or summary.get('passedTests') != TEST_COUNT
             or summary.get('failedTests') != 0 or summary.get('skippedTests') != 0):
-        raise RuntimeError('Expected exactly 5 passing, zero skipped XCUITests; see xcresult summary')
+        raise RuntimeError('Expected exactly %d passing, zero skipped XCUITests; see xcresult summary' % TEST_COUNT)
     verify_trace_closure()
-    return dict(status='PASS', tests=5, trace_closure='PASS', simulator=UDID, runtime=runtime,
+    return dict(status='PASS', tests=TEST_COUNT, trace_closure='PASS', simulator=UDID, runtime=runtime,
                 scope='Real XCUI input + production UIKit hooks/editor/store; not WeChat device validation')
 
 status = {}
@@ -181,7 +226,7 @@ finally:
     if LOG:
         collect_diagnostics()
     status['seconds'] = round(time.monotonic() - START, 3)
-    status['deadline_seconds'] = 300
+    status['deadline_seconds'] = 450
     if OUT.is_dir():
         (OUT / 'WeChatTextReplaceE2E-runner.json').write_text(json.dumps(status, indent=2) + '\n')
     if platform.system() == 'Darwin':

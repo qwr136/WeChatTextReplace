@@ -36,6 +36,8 @@ static NSString *wechattextreplace_stateName(UIGestureRecognizerState state) {
 }
 @end
 
+@implementation WeChatTextReplaceLongPressCandidate @end
+
 @implementation WeChatTextReplaceLongPressRecognizer
 
 - (NSTimeInterval)wechattextreplace_elapsed {
@@ -49,6 +51,7 @@ static NSString *wechattextreplace_stateName(UIGestureRecognizerState state) {
 }
 
 - (void)wechattextreplace_clearTrace {
+    _wechattextreplace_candidate = nil;
     _wechattextreplace_active = NO;
     _wechattextreplace_resetting = NO;
     _wechattextreplace_firstTouch = nil;

@@ -64,6 +64,51 @@
     [[self wechattextreplace_launch:@"disabled"] pressForDuration:1.0];
     [self wechattextreplace_assertNoPopup];
 }
+- (void)wechattextreplace_waitForMutation:(NSString *)mode count:(NSUInteger)count {
+    XCUIElement *status = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EMutationStatus"];
+    NSString *expected = [NSString stringWithFormat:@"%@#%lu", mode, (unsigned long)count];
+    XCTNSPredicateExpectation *mutated = [[XCTNSPredicateExpectation alloc]
+        initWithPredicate:[NSPredicate predicateWithFormat:@"label == %@", expected] object:status];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[mutated] timeout:3], XCTWaiterResultCompleted);
+}
+- (void)testWeChatTextReplaceDriftRepeatsThreeTimesInOneProcess {
+    // One launch, three real press/cancel cycles. Host records original UITouch.view
+    // versus actual window hitTest after insertion, with no gesture manipulation.
+    XCUIElement *label = [self wechattextreplace_launch:@"drift"];
+    for (NSUInteger index = 1; index <= 3; index++) {
+        XCTAssertTrue(label.hittable);
+        [label pressForDuration:1.0];
+        XCUIElement *alert = self.wechattextreplace_app.alerts[@"添加词句规则"];
+        XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
+        XCTAssertEqual(alert.textFields.count, 2u);
+        XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
+        [alert.buttons[@"取消"] tap];
+        XCTNSPredicateExpectation *dismissed = [[XCTNSPredicateExpectation alloc]
+            initWithPredicate:[NSPredicate predicateWithFormat:@"exists == NO"] object:alert];
+        XCTAssertEqual([XCTWaiter waitForExpectations:@[dismissed] timeout:5], XCTWaiterResultCompleted);
+        [self wechattextreplace_waitForMutation:@"drift" count:index];
+    }
+}
+- (void)wechattextreplace_verifyLateRejection:(NSString *)mode {
+    [[self wechattextreplace_launch:mode] pressForDuration:1.0];
+    [self wechattextreplace_waitForMutation:mode count:1];
+    [self wechattextreplace_assertNoPopup];
+}
+- (void)testWeChatTextReplaceTextChangedDuringPressDoesNotPresent {
+    [self wechattextreplace_verifyLateRejection:@"late_text"];
+}
+- (void)testWeChatTextReplaceLabelRemovedDuringPressDoesNotPresent {
+    [self wechattextreplace_verifyLateRejection:@"late_remove"];
+}
+- (void)testWeChatTextReplaceBlackCoverInsertedDuringPressDoesNotPresent {
+    [self wechattextreplace_verifyLateRejection:@"late_black"];
+}
+- (void)testWeChatTextReplaceControlInsertedDuringPressDoesNotPresent {
+    [self wechattextreplace_verifyLateRejection:@"late_control"];
+}
+- (void)testWeChatTextReplaceSwitchDisabledDuringPressDoesNotPresent {
+    [self wechattextreplace_verifyLateRejection:@"late_disabled"];
+}
 - (void)tearDown {
     if (self.wechattextreplace_app) {
         XCTAttachment *screen = [XCTAttachment attachmentWithScreenshot:self.wechattextreplace_app.screenshot];
