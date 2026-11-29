@@ -13,7 +13,14 @@ static NSUInteger wechattextreplace_storePassed, wechattextreplace_storeFailed;
 #define WeChatTextReplaceStoreRequire(condition) do { if (!(condition)) { \
     fprintf(stderr, "    line %d: %s\n", __LINE__, #condition); return NO; } } while (0)
 
-static NSURL *wechattextreplace_storeChild(NSURL *root, NSString *name) {
+static BOOL wechattextreplace_storeTrySave(WeChatTextReplaceMediaStore *store, NSData *data, NSString *key) {
+    NSError *error = nil;
+    BOOL ok = [store wechattextreplace_saveData:data forKey:key error:&error];
+    if (!ok) fprintf(stderr, "    save error key=%s code=%ld: %s\\n", key.UTF8String,
+                     (long)error.code, error.localizedDescription.UTF8String);
+    return ok;
+}
+
     return [root URLByAppendingPathComponent:name];
 }
 
@@ -120,7 +127,7 @@ int main(void) {
         wechattextreplace_storeTest(@"save/read/overwrite uses a fresh UUID and deletes old file after commit", ^BOOL(NSURL *root) {
             WeChatTextReplaceMediaStore *store = wechattextreplace_storeCreate(root);
             NSError *error = nil;
-            WeChatTextReplaceStoreRequire(store && [store wechattextreplace_saveData:red forKey:key error:&error] && !error);
+            WeChatTextReplaceStoreRequire(store && wechattextreplace_storeTrySave(store, red, key));
             WeChatTextReplaceStoreRequire([[store wechattextreplace_dataForKey:key] isEqual:red]);
             NSURL *old = wechattextreplace_storeMediaURL(root, key);
             WeChatTextReplaceStoreRequire([store wechattextreplace_saveData:blue forKey:key error:&error] && !error);
