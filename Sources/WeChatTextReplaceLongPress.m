@@ -159,12 +159,7 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
         return NO;
     }
     CGPoint point = [touch locationInView:touch.window];
-    UIView *hitView = [touch.window hitTest:point withEvent:nil];
-    if (hitView == nil || [hitView isKindOfClass:UIControl.class] ||
-        wechattextreplace_longPressExcludedResponderChain(hitView)) {
-        return NO;
-    }
-    UILabel *label = wechattextreplace_findTextLabelInView(hitView, point);
+    UILabel *label = wechattextreplace_findTextLabelInView(touch.window, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
         return NO;
@@ -212,7 +207,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         wechattextreplace_longPressExcludedResponderChain(hitView)) {
         return;
     }
-    UILabel *label = wechattextreplace_findTextLabelInView(hitView, point);
+    UILabel *label = wechattextreplace_findTextLabelInView(window, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
         return;
