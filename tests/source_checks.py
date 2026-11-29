@@ -33,8 +33,7 @@ def check_builder(project, name, domain, minimum, sdk):
     required_sources = ('Sources/' + name + 'Rules.m', 'Sources/' + name + 'Store.m',
                        'Sources/' + name + 'Editor.m', 'Sources/' + name + 'Settings.m',
                        'Sources/' + name + 'Hooks.m', 'Sources/' + name + 'PluginManager.m',
-                       'Sources/' + name + 'MediaDecoder.m', 'Sources/' + name + 'MediaStore.m',
-                       'Sources/' + name + 'MediaOverlay.m', 'Sources/' + name + 'MediaHooks.m')
+                       'Sources/' + name + 'LongPress.m')
     require(isinstance(inputs, (tuple, list)) and entry in inputs, 'builder lacks compileable named entry source')
     require(all(path in inputs for path in required_sources), 'builder omits a required rule, store, editor, hook or manager source')
     for path in inputs:
@@ -52,9 +51,7 @@ def check_builder(project, name, domain, minimum, sdk):
         "run(sys.executable, 'scripts/toolchain.py', 'verify', '--output', 'reports/local-toolchain.json')",
         "run('/usr/bin/xcrun', '--sdk', 'iphoneos', 'clang', '-target', TARGET, '-isysroot', str(sdk), "
         "'-dynamiclib', '-fobjc-arc', '-Oz', '-fvisibility=hidden', '-Wall', '-Wextra', "
-        "'-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', "
-        "'-framework', 'ImageIO', '-framework', 'CoreGraphics', '-framework', 'PhotosUI', "
-        "'-framework', 'UniformTypeIdentifiers', '-framework', 'QuartzCore', *SOURCE_FILES, '-o', str(staged))",
+        "'-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', *SOURCE_FILES, '-o', str(staged))",
         "run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', '--identifier', IDENTIFIER, str(staged))",
         "run('/usr/bin/codesign', '--verify', '--strict', str(staged))",
         "run(sys.executable, 'tests/verify_dylib.py', '--project', '.', str(staged))",
@@ -67,9 +64,6 @@ def check_builder(project, name, domain, minimum, sdk):
     if workflow.is_file():
         text = '\n'.join(line for line in workflow.read_text(encoding='utf-8').splitlines()
                            if not line.lstrip().startswith('#'))
-        require('run: sh tests/run_media_decoder_tests.sh' in text and
-                'run: sh tests/run_media_store_tests.sh' in text,
-                'Actions must run media decoder and safe storage native tests')
         require(re.search(r"(?m)^\s*contents:\s*read\s*$", text) and not re.search(
             r"(?im)\baction-gh-release@|\bcontents:\s*['\"]?write\b|\bgh\s+release\b|\bgit\s+push\b|^\s+publish\s*:", text),
             'TrollFools workflow may upload artifacts but not create releases')
@@ -142,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.6"' in code,
+            'wechattextreplace_version = @"0.7"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -176,49 +170,43 @@ def check_double_tap_quick_add(project, name):
             'quick-add must only update plugin rules, not chat storage or sending')
 
 
-def check_media_replace_contract(project, name):
-    hooks = strip_comments((project / ('Sources/' + name + 'MediaHooks.m')).read_text(encoding='utf-8'))
+def check_long_press_add_contract(project, name):
+    hooks = strip_comments((project / ('Sources/' + name + 'LongPress.m')).read_text(encoding='utf-8'))
     settings = strip_comments((project / ('Sources/' + name + 'Settings.m')).read_text(encoding='utf-8'))
-    store = strip_comments((project / ('Sources/' + name + 'MediaStore.m')).read_text(encoding='utf-8'))
-    decoder = strip_comments((project / ('Sources/' + name + 'MediaDecoder.m')).read_text(encoding='utf-8'))
-    required = (
-        ('微信基类菜单最终过滤点', 'filteredMenuItems:'),
-        ('普通图片消息 cell', 'ImageMessageCellView'),
-        ('GIF表情消息 cell', 'EmoticonMessageCellView'),
-        ('图片视图容器', 'm_imageView'),
-        ('动图视图容器', 'm_emoticonView'),
-        ('系统相册 picker', 'PHPickerViewController'),
-        ('完整原始图片文件读取', 'loadFileRepresentationForTypeIdentifier:'),
-        ('消息 key 绑定和复用校验', 'm_uiMesLocalID'),
-        ('选图原始 bytes 保存', 'wechattextreplace_saveData:mediaData forKey:messageKey error:&saveError'),
-        ('本地映射数据回读', 'wechattextreplace_dataForKey:messageKey'),
-        ('图片独立启用状态', 'wechattextreplace_mediaEnabled'),
-        ('开关关闭时清除 view overlay', 'wechattextreplace_clearMediaOverlay(cell)'),
-        ('显示 overlay 不抢消息交互', 'userInteractionEnabled = NO'),
-        ('真正过滤微信原菜单后追加 Replace', 'wechattextreplace_appendReplacementMenuItem(filtered,'),
-    )
-    for label, token in required:
-        if label == '显示 overlay 不抢消息交互':
-            overlay = strip_comments((project / ('Sources/' + name + 'MediaOverlay.m')).read_text(encoding='utf-8'))
-            require(token in overlay, 'media replacement contract missing (%s): %s' % (label, token))
-        else:
-            require(token in hooks, 'media replacement contract missing (%s): %s' % (label, token))
-    require('wechattextreplace_setMediaEnabled:sender.isOn' in settings and
-            'wechattextreplace_mediaEnabled' in settings,
-            'settings homepage lacks independent media switch')
-    require('m_nsFromUsr' in hooks and 'm_nsToUsr' in hooks,
-            'mapping key must isolate sender and recipient')
-    require('CC_SHA256' in store and 'O_NOFOLLOW' in store and 'O_EXCL' in store and
-            'wechattextreplace_decodeData:' in store,
-            'media file mapping must be local, hashed, no-follow and validated')
-    for token in ('WeChatTextReplaceMediaMaximumFrames', 'WeChatTextReplaceMediaMaximumDecodedBytes',
-                  'WeChatTextReplaceMediaMaximumInputBytes'):
-        require(token in decoder, 'media decoder safety bound missing: ' + token)
-    require(not re.search(r'(?i)sqlite|CMessageMgr|sendMessage|m_nsContent', hooks + store),
-            'media replacement must not write chat database or send payload')
+    store = strip_comments((project / ('Sources/' + name + 'Store.m')).read_text(encoding='utf-8'))
+    editor = strip_comments((project / ('Sources/' + name + 'Editor.m')).read_text(encoding='utf-8'))
     entry = strip_comments((project / ('Sources/' + name + 'Entry.m')).read_text(encoding='utf-8'))
-    require('wechattextreplace_installMediaHooks();' in entry,
-            'entry does not install guarded media menu hook')
+    require('minimumPressDuration = 0.65' in hooks and 'recognizer.cancelsTouchesInView = NO' in hooks,
+            'long press must use a bounded hold without cancelling app touches')
+    require('shouldRequireFailureOfGestureRecognizer:' in hooks and
+            'return NO;' in hooks[hooks.index('shouldRecognizeSimultaneouslyWithGestureRecognizer:'):],
+            'long press must not compete simultaneously with native long-press menus')
+    for token in ('textRectForBounds:label.bounds', 'label.numberOfLines != 1',
+                  'wechattextreplace_longPressExcludedResponderChain', 'wechattextreplace_longPressAddEnabled',
+                  'presentedViewController != nil'):
+        require(token in hooks, 'long-press safe text gating missing: ' + token)
+    for token in ('messagecell', 'msgcell', 'messagecontent', 'msgcontent', 'basemsgcontent'):
+        require('@"' + token + '"' in hooks, 'chat message context fail-closed token missing: ' + token)
+    require('wechattextreplace_setLongPressAddEnabled:sender.isOn' in settings and
+            '启用长按添加' in settings and '启用图片替换' not in settings and '长按图片示例' not in settings,
+            'settings must replace media switch/demo with the independent long-press switch')
+    require('com.minis.wechattextreplace.long-press-add-enabled' in store and
+            'return [value isKindOfClass:NSNumber.class] && [value boolValue];' in store and
+            'com.minis.wechattextreplace.rules' in store and 'com.minis.wechattextreplace.quick-add-enabled' in store,
+            'long-press default-off preference must not change existing rule or double-tap keys')
+    require('field.text = originalText;' in editor and 'originalText:(NSString *)originalText' in editor and
+            'wechattextreplace_saveRules:updated' in editor,
+            'long-press original text must be editable and saved only as a rule')
+    require('wechattextreplace_installLongPressGestures();' in entry,
+            'entry does not install the independent long-press recognizer')
+    for path in ('Sources/' + name + 'MediaHooks.m', 'Sources/' + name + 'MediaStore.m',
+                 'Sources/' + name + 'MediaDecoder.m', 'Sources/' + name + 'MediaOverlay.m'):
+        require(not (project / path).exists(), 'media implementation must be deleted: ' + path)
+    for path in project.glob('Sources/*'):
+        if path.is_file():
+            code = strip_comments(path.read_text(encoding='utf-8'))
+            require(not re.search(r'PHPickerViewController|UTTypeGIF|filteredMenuItems:|MMMenuItem', code),
+                    'image/GIF replacement hook remains in production sources: ' + str(path.name))
 
 
 def check_project(project, meta):
@@ -254,9 +242,7 @@ def check_project(project, meta):
         for path in ('tweak.json', 'toolchain-lock.json', 'build.sh', 'tests/run_tests.py', 'tests/verify_dylib.py',
                      'tests/WeChatTextReplaceRulesTests.m', 'tests/WeChatTextReplacePluginManagerTests.m',
                      'tests/WeChatTextReplacePluginManagerMissingTests.m',
-                     'tests/WeChatTextReplaceMediaDecoderTests.m', 'tests/WeChatTextReplaceMediaStoreTests.m',
                      'tests/run_rules_tests.sh', 'tests/run_plugin_manager_tests.sh',
-                     'tests/run_media_decoder_tests.sh', 'tests/run_media_store_tests.sh',
                      'tests/test_feature_contracts.py'):
             require((project / path).is_file(), 'required project file missing: ' + path)
         for path in ('control', 'Makefile', name + 'Build.mk', name + '.plist', name + 'Prefs', 'Hooks', 'layout'):
@@ -270,7 +256,7 @@ def check_project(project, meta):
         check_hook_abi(project, name)
         check_plugin_manager_registration(project, name)
         check_double_tap_quick_add(project, name)
-        check_media_replace_contract(project, name)
+        check_long_press_add_contract(project, name)
         workflow = project / '.github/workflows/build.yml'
         enabled = meta.get('github_actions')
         require(isinstance(enabled, bool) and workflow.is_file() == enabled, 'workflow presence differs from manifest')
@@ -278,9 +264,8 @@ def check_project(project, meta):
             text = '\n'.join(line for line in workflow.read_text(encoding='utf-8').splitlines()
                              if not line.lstrip().startswith('#'))
             require(all(token in text for token in ('sh tests/run_rules_tests.sh',
-                    'sh tests/run_plugin_manager_tests.sh', 'sh tests/run_media_decoder_tests.sh',
-                    'sh tests/run_media_store_tests.sh')),
-                    'Actions must run rules, plugin-manager and media safety tests')
+                    'sh tests/run_plugin_manager_tests.sh')),
+                    'Actions must run rules and plugin-manager tests')
             require(re.search(r'(?m)^\s*contents:\s*read\s*$', text) and not re.search(
                 r'(?im)\baction-gh-release@|\bcontents:\s*["\']?write\b|\bgh\s+release\b|\bgit\s+push\b|^\s+publish\s*:', text),
                 'TrollFools workflow may upload artifacts but not create releases')

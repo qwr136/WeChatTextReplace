@@ -1,8 +1,8 @@
 #import "WeChatTextReplaceStore.h"
 #import <dispatch/dispatch.h>
 
-NSNotificationName const WeChatTextReplaceMediaEnabledDidChangeNotification = @"com.minis.wechattextreplace.media-enabled-changed";
-static NSString * const wechattextreplace_mediaEnabledDefaultsKey = @"com.minis.wechattextreplace.media-enabled";
+NSNotificationName const WeChatTextReplaceLongPressAddEnabledDidChangeNotification = @"com.minis.wechattextreplace.long-press-add-enabled-changed";
+static NSString * const wechattextreplace_longPressAddEnabledDefaultsKey = @"com.minis.wechattextreplace.long-press-add-enabled";
 static NSString * const wechattextreplace_rulesDefaultsKey = @"com.minis.wechattextreplace.rules";
 static NSString * const wechattextreplace_quickAddEnabledDefaultsKey = @"com.minis.wechattextreplace.quick-add-enabled";
 static NSUInteger const wechattextreplace_maximumRuleCount = 100;
@@ -102,20 +102,20 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:wechattextreplace_quickAddEnabledDefaultsKey];
 }
 
-- (BOOL)wechattextreplace_mediaEnabled {
-    id value = [[NSUserDefaults standardUserDefaults] objectForKey:wechattextreplace_mediaEnabledDefaultsKey];
+- (BOOL)wechattextreplace_longPressAddEnabled {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:wechattextreplace_longPressAddEnabledDefaultsKey];
     return [value isKindOfClass:NSNumber.class] && [value boolValue];
 }
 
-- (void)wechattextreplace_setMediaEnabled:(BOOL)enabled {
+- (void)wechattextreplace_setLongPressAddEnabled:(BOOL)enabled {
     if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self wechattextreplace_setMediaEnabled:enabled]; });
+        dispatch_async(dispatch_get_main_queue(), ^{ [self wechattextreplace_setLongPressAddEnabled:enabled]; });
         return;
     }
-    BOOL previous = [self wechattextreplace_mediaEnabled];
-    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:wechattextreplace_mediaEnabledDefaultsKey];
+    BOOL previous = [self wechattextreplace_longPressAddEnabled];
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:wechattextreplace_longPressAddEnabledDefaultsKey];
     if (previous != enabled) {
-        [[NSNotificationCenter defaultCenter] postNotificationName:WeChatTextReplaceMediaEnabledDidChangeNotification object:self];
+        [[NSNotificationCenter defaultCenter] postNotificationName:WeChatTextReplaceLongPressAddEnabledDidChangeNotification object:self];
     }
 }
 

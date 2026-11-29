@@ -44,3 +44,8 @@
 
 ## WeChatTextReplace 0.6 图片与 GIF 长按替换已 Actions 构建
 用户明确需求：微信插件主界面含双击和图片替换独立开关；词句规则二级页；开启图片开关后长按普通图片/GIF表情在微信原长按菜单出现「替换」，选相册图后只替换本机对应消息显示、不改微信聊天库/发送。实现双 Bundle `com.tencent.xin`+`com.tencent.wx`。源码构建提交 `9b47f4a7735b13aa2ad78966638a701a74c0d3fa`；Actions run `46250483525`全成功：源码27/27，原生媒体 decoder31/31、安全文件 Store 26/26、管理器注册3/3、缺失管理器安全跳过1/1，arm64签名验库上传通过。产物 `/var/minis/attachments/WeChatTextReplace-0.6-dual-wechat-image-gif-replacement.dylib` 210016B，SHA256 `60c9fbaf175c90c1904847d6d261a88f9666e6a64ee0464e27957ee66d0e8dfc`，UUID`f16aeeff-c564-3e4a-9ada-7b7b3889e3a7`，artifact15305861935。限制静态PNG/JPEG/HEIC/HEIF+GIF；8MiB输入、120帧、解码24MiB、32映射、64MiB本地存储。私有微信图片菜单根据本地8.0.0.34旧binary的 `BaseMessageCellView.filteredMenuItems:` / `ImageMessageCellView` / `EmoticonMessageCellView` 接口做完整ABI fail-safe门控；用户目标8.0.72的IPA与Trace未提供，真机官方/多开菜单入口、选图、Cell复用及GIF播放尚未验收，Actions不代表8.0.72可用。菜单接口不匹配会安全不显示。首次run462412因原生ImageIO测试崩溃，修正decoder NSError autorelease生命周期后31项通过；Store首次26项失败由测试传入macOS `/var` 别名触发安全no-follow拒绝，测试现只对可信临时root realpath，不削弱生产Store安全约束。
+
+## WeChatTextReplace 0.7 长按界面文字快捷添加（候选）
+- 用户确认移除 0.6 图片替换开关、图片长按演示页及图片/GIF 私有 Hook、Picker、存储、解码实现；保留已有双击添加开关、词句规则及其数据/偏好键。
+- 新增「启用长按添加」独立开关，默认关闭；开启后尝试对聊天消息之外可可靠定位的单行普通标签文字长按，整条原文预填到可编辑原词框。
+- 双 Bundle、TrollFools 原生 arm64 dylib、最低 iOS 15.0、包名与偏好域不变；官方/多开真机的文字范围、原生手势冲突和多开闪退原因尚未实测定案。

@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOOKS = ROOT / 'Sources/WeChatTextReplaceHooks.m'
+LONG_PRESS = ROOT / 'Sources/WeChatTextReplaceLongPress.m'
 EDITOR = ROOT / 'Sources/WeChatTextReplaceEditor.m'
 STORE = ROOT / 'Sources/WeChatTextReplaceStore.m'
 
@@ -72,60 +73,55 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.6"', manager)
+        self.assertIn('wechattextreplace_version = @"0.7"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
-        self.assertIn('启用图片替换', settings)
+        self.assertIn('启用长按添加', settings)
+        self.assertIn('wechattextreplace_longPressAddEnabled', settings)
         self.assertIn('WeChatTextReplaceRulesController', settings)
         self.assertIn('@implementation WeChatTextReplaceRulesController', editor)
         self.assertIn('wechattextreplace_markInternalView(alert.view)', editor)
 
-    def test_image_gif_long_press_menu_replacement_is_display_only(self):
-        hooks = (ROOT / 'Sources/WeChatTextReplaceMediaHooks.m').read_text(encoding='utf-8')
-        overlay = (ROOT / 'Sources/WeChatTextReplaceMediaOverlay.m').read_text(encoding='utf-8')
-        store = (ROOT / 'Sources/WeChatTextReplaceMediaStore.m').read_text(encoding='utf-8')
-        self.assertIn('filteredMenuItems:', hooks)
-        self.assertIn('MMMenuItem', hooks)
-        self.assertIn('initWithTitle:icon:target:action:', hooks)
-        self.assertIn('wechattextreplace_mediaMethodMatches(method', hooks)
-        self.assertIn('ImageMessageCellView', hooks)
-        self.assertIn('EmoticonMessageCellView', hooks)
-        self.assertIn('wechattextreplace_mediaMessageKey(', hooks)
-        self.assertIn('m_uiMesLocalID', hooks)
-        self.assertIn('m_nsFromUsr', hooks)
-        self.assertIn('m_nsToUsr', hooks)
-        self.assertIn('wechattextreplace_saveData:mediaData forKey:messageKey error:&saveError', hooks)
-        self.assertIn('wechattextreplace_dataForKey:messageKey', hooks)
-        self.assertIn('PHPickerViewController', hooks)
-        self.assertIn('UTTypeGIF.identifier', hooks)
-        self.assertIn('wechattextreplace_refreshMediaCell(cell)', hooks)
-        self.assertIn('wechattextreplace_clearMediaOverlay(cell)', hooks)
-        self.assertIn('userInteractionEnabled = NO', overlay)
-        self.assertIn('wechattextreplace_messageKey', overlay)
-        self.assertIn('CC_SHA256(bytes.bytes', store)
-        self.assertNotRegex(hooks + store, r'(?i)sqlite|CMessageMgr|sendMessage|m_nsContent')
-
-    def test_image_switch_controls_only_local_media_overlay(self):
+    def test_long_press_add_prefills_only_safe_interface_label(self):
+        long_press = LONG_PRESS.read_text(encoding='utf-8')
         settings = (ROOT / 'Sources/WeChatTextReplaceSettings.m').read_text(encoding='utf-8')
-        hooks = (ROOT / 'Sources/WeChatTextReplaceMediaHooks.m').read_text(encoding='utf-8')
-        store = (ROOT / 'Sources/WeChatTextReplaceStore.m').read_text(encoding='utf-8')
-        self.assertIn('wechattextreplace_setMediaEnabled:sender.isOn', settings)
-        self.assertIn('wechattextreplace_mediaEnabled', hooks)
-        self.assertIn('WeChatTextReplaceMediaEnabledDidChangeNotification', hooks)
-        media_store = (ROOT / 'Sources/WeChatTextReplaceMediaStore.m').read_text(encoding='utf-8')
-        self.assertIn('wechattextreplace_removeForKey:', media_store)
-        self.assertIn('wechattextreplace_dataForKey:', media_store)
-        self.assertIn('长按图片示例', settings)
+        store = STORE.read_text(encoding='utf-8')
+        editor = EDITOR.read_text(encoding='utf-8')
+        entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
+        self.assertIn('minimumPressDuration = 0.65', long_press)
+        self.assertIn('recognizer.cancelsTouchesInView = NO', long_press)
+        self.assertIn('shouldRequireFailureOfGestureRecognizer:', long_press)
+        self.assertIn('shouldRecognizeSimultaneouslyWithGestureRecognizer:', long_press)
+        self.assertIn('textRectForBounds:label.bounds', long_press)
+        self.assertIn('label.attributedText != nil', long_press)
+        self.assertIn('@"messagecell"', long_press)
+        self.assertIn('@"basemsgcontent"', long_press)
+        self.assertIn('wechattextreplace_longPressAddEnabled', long_press)
+        self.assertIn('wechattextreplace_installLongPressGestures();', entry)
+        self.assertIn('wechattextreplace_setLongPressAddEnabled:sender.isOn', settings)
+        self.assertIn('return [value isKindOfClass:NSNumber.class] && [value boolValue];', store)
+        self.assertIn('field.text = originalText;', editor)
+        self.assertIn('wechattextreplace_presentQuickAddRuleFrom:strongPresenter', long_press)
+        self.assertNotIn('wechattextreplace_presentQuickAddRuleFrom:controller', long_press)
+        self.assertFalse(any((ROOT / 'Sources' / name).exists() for name in (
+            'WeChatTextReplaceMediaHooks.m', 'WeChatTextReplaceMediaStore.m',
+            'WeChatTextReplaceMediaDecoder.m', 'WeChatTextReplaceMediaOverlay.m')))
 
-    def test_image_menu_ABI_mismatch_is_safe_and_database_is_not_touched(self):
-        media = (ROOT / 'Sources/WeChatTextReplaceMediaHooks.m').read_text(encoding='utf-8')
-        start = media.index('static BOOL wechattextreplace_installDirectMediaSelector(')
-        self.assertIn('return NO;', media[start:])
-        self.assertIn('wechattextreplace_installDirectMediaSelector(baseCell, filterSelector', media)
-        self.assertIn('wechattextreplace_installDirectMediaSelector(imageCell, layoutSelector', media)
-        self.assertIn('wechattextreplace_installDirectMediaSelector(emoticonCell, layoutSelector', media)
-        self.assertNotRegex(media, r'(?i)sqlite|CMessageMgr|sendMessage|updateMessage')
+    def test_long_press_disabled_by_default_and_independent_from_double_tap(self):
+        store = STORE.read_text(encoding='utf-8')
+        settings = (ROOT / 'Sources/WeChatTextReplaceSettings.m').read_text(encoding='utf-8')
+        hooks = HOOKS.read_text(encoding='utf-8')
+        long_press = LONG_PRESS.read_text(encoding='utf-8')
+        self.assertIn('com.minis.wechattextreplace.long-press-add-enabled', store)
+        self.assertIn('com.minis.wechattextreplace.quick-add-enabled', store)
+        self.assertIn('wechattextreplace_longPressAddEnabled', settings)
+        self.assertIn('wechattextreplace_quickAddEnabled', settings)
+        self.assertIn('wechattextreplace_quickAddEnabled', hooks)
+        self.assertIn('wechattextreplace_longPressAddEnabled', long_press)
+        self.assertNotRegex(settings + long_press, r'(?i)PHPicker|ImageIO|GIF|MediaHooks|MediaStore')
+
+
 
     def test_no_chat_bubble_subclass_scan_or_private_render_hook_remains(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -156,7 +152,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.6"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.7"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -186,7 +182,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.6')
+        self.assertEqual(manifest['version'], '0.7')
 
 
 if __name__ == '__main__':

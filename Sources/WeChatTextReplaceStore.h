@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-FOUNDATION_EXPORT NSNotificationName const WeChatTextReplaceMediaEnabledDidChangeNotification;
+FOUNDATION_EXPORT NSNotificationName const WeChatTextReplaceLongPressAddEnabledDidChangeNotification;
 
 @interface WeChatTextReplaceStore : NSObject
 + (instancetype)wechattextreplace_sharedStore;
@@ -10,8 +10,8 @@ FOUNDATION_EXPORT NSNotificationName const WeChatTextReplaceMediaEnabledDidChang
 - (BOOL)wechattextreplace_saveRules:(NSArray<NSDictionary<NSString *, NSString *> *> *)rules;
 - (BOOL)wechattextreplace_quickAddEnabled;
 - (void)wechattextreplace_setQuickAddEnabled:(BOOL)enabled;
-- (BOOL)wechattextreplace_mediaEnabled;
-- (void)wechattextreplace_setMediaEnabled:(BOOL)enabled;
+- (BOOL)wechattextreplace_longPressAddEnabled;
+- (void)wechattextreplace_setLongPressAddEnabled:(BOOL)enabled;
 @end
 
 NS_ASSUME_NONNULL_END

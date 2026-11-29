@@ -6,6 +6,11 @@ static NSString * const wechattextreplace_ruleCellIdentifier = @"WeChatTextRepla
 @implementation WeChatTextReplaceRulesController
 
 + (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter {
+    [self wechattextreplace_presentQuickAddRuleFrom:presenter originalText:nil];
+}
+
++ (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter
+                                  originalText:(NSString *)originalText {
     if (presenter == nil || presenter.presentedViewController != nil ||
         [presenter isKindOfClass:UIAlertController.class]) {
         return;
@@ -16,6 +21,7 @@ static NSString * const wechattextreplace_ruleCellIdentifier = @"WeChatTextRepla
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
         field.placeholder = @"原词";
+        field.text = originalText;
         field.clearButtonMode = UITextFieldViewModeWhileEditing;
         field.autocorrectionType = UITextAutocorrectionTypeNo;
     }];

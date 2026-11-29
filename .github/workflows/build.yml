@@ -74,10 +74,6 @@ jobs:
         run: sh tests/run_rules_tests.sh
       - name: Run native plugin manager runtime tests
         run: sh tests/run_plugin_manager_tests.sh
-      - name: Run bounded image and GIF decoder tests
-        run: sh tests/run_media_decoder_tests.sh
-      - name: Run safe media mapping store tests
-        run: sh tests/run_media_store_tests.sh
       - name: Compile and sign
         run: ./build.sh
       - name: Verify dylib and save receipt
