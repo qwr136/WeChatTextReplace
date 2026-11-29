@@ -136,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.7"' in code,
+            'wechattextreplace_version = @"0.71"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -200,6 +200,12 @@ def check_long_press_add_contract(project, name):
             'long-press original text must be editable and saved only as a rule')
     require('wechattextreplace_installLongPressGestures();' in entry,
             'entry does not install the independent long-press recognizer')
+    require('WeChatTextReplace-longpress.log' in hooks and 'gesture_began' in hooks and
+            'gesture_label_matched' in hooks and 'popup_present_requested' in hooks and
+            '复制长按诊断' in settings and
+            'UIPasteboard.generalPasteboard.string = diagnostic' in settings and
+            'wechattextreplace_longPressDiagnostic(label.text)' not in hooks,
+            'diagnostic trace must expose only stage codes through the settings copy action')
     for path in ('Sources/' + name + 'MediaHooks.m', 'Sources/' + name + 'MediaStore.m',
                  'Sources/' + name + 'MediaDecoder.m', 'Sources/' + name + 'MediaOverlay.m'):
         require(not (project / path).exists(), 'media implementation must be deleted: ' + path)

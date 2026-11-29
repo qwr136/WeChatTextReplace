@@ -9,6 +9,7 @@ static NSInteger const wechattextreplace_longPressSwitchTag = 602;
 @interface WeChatTextReplaceSettingsController ()
 - (void)wechattextreplace_switchChanged:(UISwitch *)sender;
 - (void)wechattextreplace_openRules;
+- (void)wechattextreplace_copyLongPressDiagnostic;
 @end
 
 @implementation WeChatTextReplaceSettingsController
@@ -33,7 +34,7 @@ static NSInteger const wechattextreplace_longPressSwitchTag = 602;
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     (void)tableView;
-    return section == 0 ? 2 : 1;
+    return section == 0 ? 2 : 2;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -70,11 +71,16 @@ static NSInteger const wechattextreplace_longPressSwitchTag = 602;
         cell.accessoryView = toggle;
         wechattextreplace_markInternalView(toggle);
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    } else if (indexPath.section == 1) {
+    } else if (indexPath.section == 1 && indexPath.row == 0) {
         cell.textLabel.text = @"词句规则";
         cell.detailTextLabel.text = [NSString stringWithFormat:@"管理原词与替换词 · %lu 条",
                                      (unsigned long)[WeChatTextReplaceStore wechattextreplace_sharedStore].wechattextreplace_rules.count];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    } else {
+        cell.textLabel.text = @"复制长按诊断";
+        cell.detailTextLabel.text = @"只含阶段码，不含文字或聊天内容";
+        cell.accessoryType = UITableViewCellAccessoryNone;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     }
     return cell;
@@ -82,8 +88,10 @@ static NSInteger const wechattextreplace_longPressSwitchTag = 602;
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == 1) {
+    if (indexPath.section == 1 && indexPath.row == 0) {
         [self wechattextreplace_openRules];
+    } else if (indexPath.section == 1 && indexPath.row == 1) {
+        [self wechattextreplace_copyLongPressDiagnostic];
     }
 }
 
@@ -94,6 +102,18 @@ static NSInteger const wechattextreplace_longPressSwitchTag = 602;
     } else if (sender.tag == wechattextreplace_longPressSwitchTag) {
         [store wechattextreplace_setLongPressAddEnabled:sender.isOn];
     }
+}
+
+- (void)wechattextreplace_copyLongPressDiagnostic {
+    NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+    NSString *path = [paths.firstObject stringByAppendingPathComponent:@"WeChatTextReplace-longpress.log"];
+    NSString *diagnostic = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    if (diagnostic.length == 0) diagnostic = @"无诊断记录：长按手势可能未安装或尚未触发。";
+    UIPasteboard.generalPasteboard.string = diagnostic;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"诊断已复制" message:@"请将剪贴板内容发给开发者；记录不含你长按的文字。" preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    wechattextreplace_markInternalView(alert.view);
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)wechattextreplace_openRules {

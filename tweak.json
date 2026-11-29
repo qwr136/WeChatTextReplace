@@ -15,7 +15,7 @@
   "scheme": "trollfools",
   "target_type": "dylib",
   "architecture": "arm64",
-  "version": "0.7",
+  "version": "0.71",
   "preferences": false,
   "slider": false,
   "github_actions": true,

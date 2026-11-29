@@ -9,6 +9,28 @@ static char wechattextreplace_longPressDelegateKey;
 static char wechattextreplace_longPressInstalledKey;
 static dispatch_once_t wechattextreplace_longPressObserverOnce;
 
+static void wechattextreplace_longPressDiagnostic(NSString *stage) {
+    @autoreleasepool {
+        static NSMutableDictionary<NSString *, NSNumber *> *lastStageTimes;
+        NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+        @synchronized ([NSObject class]) {
+            if (lastStageTimes == nil) lastStageTimes = [NSMutableDictionary dictionary];
+            NSNumber *last = lastStageTimes[stage];
+            if (last != nil && now - last.doubleValue < 0.5) return;
+            lastStageTimes[stage] = @(now);
+        }
+        NSArray<NSString *> *paths = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+        NSString *documents = paths.firstObject;
+        if (documents.length == 0 || stage.length == 0) return;
+        NSString *path = [documents stringByAppendingPathComponent:@"WeChatTextReplace-longpress.log"];
+        NSString *previous = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+        if (previous.length > 12000) previous = @"";
+        NSString *line = [NSString stringWithFormat:@"%0.3f %@\\n", now, stage];
+        NSString *updated = [previous stringByAppendingString:line];
+        [updated writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    }
+}
+
 @interface WeChatTextReplaceLongPressDelegate : NSObject <UIGestureRecognizerDelegate>
 - (void)wechattextreplace_handleLongPress:(UILongPressGestureRecognizer *)recognizer;
 @end
@@ -150,20 +172,26 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
 @implementation WeChatTextReplaceLongPressDelegate
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
-    if (![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled] ||
-        touch.window == nil || !touch.window.isKeyWindow || touch.window.windowLevel != UIWindowLevelNormal ||
+    if (![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled]) {
+        wechattextreplace_longPressDiagnostic(@"switch_disabled");
+        return NO;
+    }
+    if (touch.window == nil || !touch.window.isKeyWindow || touch.window.windowLevel != UIWindowLevelNormal ||
         touch.view == nil || wechattextreplace_isInternalView(touch.view) ||
         [touch.view isKindOfClass:UIControl.class] || [touch.view isKindOfClass:UITextField.class] ||
         [touch.view isKindOfClass:UITextView.class] ||
         wechattextreplace_longPressExcludedResponderChain(touch.view)) {
+        wechattextreplace_longPressDiagnostic(@"touch_rejected_initial_filter");
         return NO;
     }
     CGPoint point = [touch locationInView:touch.window];
     UILabel *label = wechattextreplace_findTextLabelInView(touch.window, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
+        wechattextreplace_longPressDiagnostic(@"touch_rejected_no_label");
         return NO;
     }
+    wechattextreplace_longPressDiagnostic(@"touch_text_candidate");
     // On an eligible non-chat label, make native long-press menus wait for this quick-add gesture.
     for (UIView *ancestor = touch.view; ancestor != nil; ancestor = ancestor.superview) {
         for (UIGestureRecognizer *other in ancestor.gestureRecognizers) {
@@ -190,8 +218,11 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)wechattextreplace_handleLongPress:(UILongPressGestureRecognizer *)recognizer {
-    if (recognizer.state != UIGestureRecognizerStateBegan || ![NSThread isMainThread] ||
+    if (recognizer.state != UIGestureRecognizerStateBegan) return;
+    wechattextreplace_longPressDiagnostic(@"gesture_began");
+    if (![NSThread isMainThread] ||
         ![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled]) {
+        wechattextreplace_longPressDiagnostic(@"gesture_rejected_disabled_or_thread");
         return;
     }
     UIWindow *window = (UIWindow *)recognizer.view;
@@ -205,13 +236,16 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         [hitView isKindOfClass:UIControl.class] || [hitView isKindOfClass:UITextField.class] ||
         [hitView isKindOfClass:UITextView.class] ||
         wechattextreplace_longPressExcludedResponderChain(hitView)) {
+        wechattextreplace_longPressDiagnostic(@"gesture_rejected_hit_view");
         return;
     }
     UILabel *label = wechattextreplace_findTextLabelInView(window, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
+        wechattextreplace_longPressDiagnostic(@"gesture_rejected_no_label");
         return;
     }
+    wechattextreplace_longPressDiagnostic(@"gesture_label_matched");
     NSString *originalText = [label.text copy];
     if (originalText.length == 0 || originalText.length > 256) {
         return;
@@ -220,6 +254,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     if (presenter == nil || wechattextreplace_longPressExcludedResponderChain(presenter) ||
         presenter.presentedViewController != nil || presenter.isBeingDismissed || presenter.isBeingPresented ||
         presenter.view.window != window) {
+        wechattextreplace_longPressDiagnostic(@"gesture_rejected_presenter");
         return;
     }
     __weak UIViewController *weakPresenter = presenter;
@@ -231,8 +266,10 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
             ![[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_longPressAddEnabled] ||
             strongPresenter.presentedViewController != nil || strongPresenter.isBeingDismissed ||
             strongPresenter.isBeingPresented || strongPresenter.view.window != strongWindow) {
+            wechattextreplace_longPressDiagnostic(@"popup_rejected_state_changed");
             return;
         }
+        wechattextreplace_longPressDiagnostic(@"popup_present_requested");
         [WeChatTextReplaceRulesController wechattextreplace_presentQuickAddRuleFrom:strongPresenter
                                                                        originalText:originalText];
     });
@@ -241,8 +278,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 @end
 
 static void wechattextreplace_installLongPressOnWindow(UIWindow *window) {
-    if (![NSThread isMainThread] || ![window isKindOfClass:UIWindow.class] ||
-        [objc_getAssociatedObject(window, &wechattextreplace_longPressInstalledKey) boolValue]) {
+    if (![NSThread isMainThread]) {
+        wechattextreplace_longPressDiagnostic(@"install_deferred");
+        return;
+    }
+    if (![window isKindOfClass:UIWindow.class]) {
+        wechattextreplace_longPressDiagnostic(@"install_invalid_window");
+        return;
+    }
+    if ([objc_getAssociatedObject(window, &wechattextreplace_longPressInstalledKey) boolValue]) {
         return;
     }
     WeChatTextReplaceLongPressDelegate *delegate = [[WeChatTextReplaceLongPressDelegate alloc] init];
@@ -259,6 +303,7 @@ static void wechattextreplace_installLongPressOnWindow(UIWindow *window) {
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(window, &wechattextreplace_longPressInstalledKey, @YES,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    wechattextreplace_longPressDiagnostic(@"window_installed");
 }
 
 static void wechattextreplace_installLongPressOnVisibleWindows(void) {
@@ -277,6 +322,7 @@ static void wechattextreplace_installLongPressOnVisibleWindows(void) {
 }
 
 void wechattextreplace_installLongPressGestures(void) {
+    wechattextreplace_longPressDiagnostic(@"installer_requested");
     dispatch_async(dispatch_get_main_queue(), ^{
         dispatch_once(&wechattextreplace_longPressObserverOnce, ^{
             NSNotificationCenter *center = NSNotificationCenter.defaultCenter;

@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.7"', manager)
+        self.assertIn('wechattextreplace_version = @"0.71"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -123,6 +123,12 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('wechattextreplace_quickAddEnabled', settings)
         self.assertIn('wechattextreplace_quickAddEnabled', hooks)
         self.assertIn('wechattextreplace_longPressAddEnabled', long_press)
+        self.assertIn('WeChatTextReplace-longpress.log', long_press)
+        self.assertIn('gesture_began', long_press)
+        self.assertIn('gesture_label_matched', long_press)
+        self.assertIn('popup_present_requested', long_press)
+        self.assertIn('复制长按诊断', settings)
+        self.assertIn('UIPasteboard.generalPasteboard.string = diagnostic', settings)
         self.assertNotRegex(settings + long_press, r'(?i)PHPicker|ImageIO|GIF|MediaHooks|MediaStore')
 
 
@@ -156,7 +162,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.7"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.71"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -186,7 +192,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.7')
+        self.assertEqual(manifest['version'], '0.71')
 
 
 if __name__ == '__main__':
