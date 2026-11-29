@@ -329,10 +329,18 @@ static WeChatTextReplaceDecodedMedia *wechattextreplace_decodeOwned(NSData *data
         const uint8_t pngSignature[] = {137, 80, 78, 71, 13, 10, 26, 10};
         BOOL isPNG = length >= 8 && !memcmp(p, pngSignature, 8);
         BOOL isGIF = length >= 6 && (!memcmp(p, "GIF87a", 6) || !memcmp(p, "GIF89a", 6));
+        BOOL isTIFF = length >= 4 &&
+            ((!memcmp(p, "II", 2) && p[2] == 42 && p[3] == 0) ||
+             (!memcmp(p, "MM", 2) && p[2] == 0 && p[3] == 42));
         size_t parsedFrames = 0, canvasWidth = 0, canvasHeight = 0;
         if (isPNG && !wechattextreplace_checkPNG(snapshot, error)) return nil;
         if (isGIF && !wechattextreplace_checkGIF(snapshot, &parsedFrames, &canvasWidth, &canvasHeight, error))
             return nil;
+        if (isTIFF) {
+            wechattextreplace_fail(error, WeChatTextReplaceMediaDecoderErrorUnsupportedType,
+                                   @"TIFF 不受此图片/GIF替换功能支持。");
+            return nil;
+        }
         if (length >= 12 && !memcmp(p, "RIFF", 4) && !memcmp(p + 8, "WEBP", 4)) {
             wechattextreplace_fail(error, WeChatTextReplaceMediaDecoderErrorUnsupportedType,
                                    @"WebP 不受此解码模块支持。");
