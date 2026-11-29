@@ -86,17 +86,15 @@ static UILabel *wechattextreplace_findTextLabelInView(UIView *view, CGPoint wind
     if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (UILabel *)view;
         NSString *text = label.attributedText != nil ? label.attributedText.string : label.text;
-        if (text.length == 0 || text.length > 256 || label.attributedText != nil ||
-            label.numberOfLines != 1 || label.adjustsFontSizeToFitWidth || label.font == nil ||
+        if (text.length == 0 || text.length > 256 || label.adjustsFontSizeToFitWidth || label.font == nil ||
+            label.lineBreakMode == NSLineBreakByTruncatingHead ||
+            label.lineBreakMode == NSLineBreakByTruncatingMiddle ||
+            label.lineBreakMode == NSLineBreakByTruncatingTail ||
             ![label pointInside:localPoint withEvent:nil]) {
             return nil;
         }
-        CGRect textRect = [label textRectForBounds:label.bounds limitedToNumberOfLines:1];
+        CGRect textRect = [label textRectForBounds:label.bounds limitedToNumberOfLines:label.numberOfLines];
         if (!CGRectContainsPoint(textRect, localPoint)) {
-            return nil;
-        }
-        CGSize measured = [text sizeWithAttributes:@{NSFontAttributeName: label.font}];
-        if (!isfinite(measured.width) || measured.width <= 0 || measured.width > textRect.size.width + 1.0) {
             return nil;
         }
         return label;
