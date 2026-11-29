@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.74"', manager)
+        self.assertIn('wechattextreplace_version = @"0.75"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -102,7 +102,8 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('label.attributedText != nil ||', long_press)
         self.assertNotIn('label.numberOfLines != 1', long_press)
         self.assertIn('if (label != nil) return label;', long_press)
-        self.assertIn('child.layer.opaque', long_press)
+        self.assertIn('UIImageView.class', long_press)
+        self.assertNotIn('pointInside:childPoint', long_press)
         self.assertIn('filter_chat_context', long_press)
         self.assertIn('miss_touch_%@', long_press)
         self.assertIn('label.adjustsFontSizeToFitWidth', long_press)
@@ -173,7 +174,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.74"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.75"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -203,7 +204,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.74')
+        self.assertEqual(manifest['version'], '0.75')
 
 
 if __name__ == '__main__':

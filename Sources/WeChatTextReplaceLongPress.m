@@ -114,16 +114,13 @@ static UILabel *wechattextreplace_findTextLabelInView(UIView *view, CGPoint wind
         if (child.hidden || child.alpha < 0.01) {
             continue;
         }
-        CGPoint childPoint = [child convertPoint:windowPoint fromView:view.window];
-        if (![child pointInside:childPoint withEvent:nil]) {
-            continue;
-        }
+        // Wrapper views can report pointInside:NO even when a descendant label covers the touch.
         UILabel *label = wechattextreplace_findTextLabelInView(child, windowPoint);
         if (label != nil) return label;
-        // A transparent front sibling may be a wrapper; continue searching lower siblings.
         UIColor *background = child.backgroundColor;
-        if ([child isKindOfClass:UIControl.class] ||
-            (background != nil && CGColorGetAlpha(background.CGColor) >= 0.98) || child.layer.opaque) {
+        if ([child isKindOfClass:UIControl.class] || [child isKindOfClass:UIImageView.class] ||
+            [child isKindOfClass:UITextField.class] || [child isKindOfClass:UITextView.class] ||
+            (background != nil && CGColorGetAlpha(background.CGColor) >= 0.98)) {
             return nil;
         }
     }
