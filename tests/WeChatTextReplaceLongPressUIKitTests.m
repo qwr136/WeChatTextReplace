@@ -453,6 +453,10 @@ static void WeChatTextReplaceRunCandidateTests(UIWindow *window) {
                     otherWindow = window.windowScene != nil ? [[UIWindow alloc] initWithWindowScene:window.windowScene] :
                         [[UIWindow alloc] initWithFrame:window.bounds];
                     otherWindow.rootViewController = [UIViewController new];
+                    // A hidden window need not attach its root controller's view.
+                    // Make the fixture live before asserting a real window transfer.
+                    [otherWindow makeKeyAndVisible];
+                    [otherWindow layoutIfNeeded];
                     [otherWindow.rootViewController.view addSubview:label];
                     WeChatTextReplaceRequire(label.window == otherWindow && label.window != window,
                         @"Candidate must actually move into another UIKit window");
@@ -484,6 +488,7 @@ static void WeChatTextReplaceRunCandidateTests(UIWindow *window) {
                 if (otherWindow != nil) {
                     [label removeFromSuperview];
                     otherWindow.hidden = YES;
+                    [window makeKeyAndVisible];
                 }
             }
         });
