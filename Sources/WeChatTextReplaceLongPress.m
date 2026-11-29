@@ -94,15 +94,8 @@ static UILabel *wechattextreplace_findTextLabelInView(UIView *view, CGPoint wind
     if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (UILabel *)view;
         NSString *text = label.attributedText != nil ? label.attributedText.string : label.text;
-        if (text.length == 0 || text.length > 256 || label.adjustsFontSizeToFitWidth || label.font == nil ||
-            label.lineBreakMode == NSLineBreakByTruncatingHead ||
-            label.lineBreakMode == NSLineBreakByTruncatingMiddle ||
-            label.lineBreakMode == NSLineBreakByTruncatingTail ||
+        if (text.length == 0 || text.length > 256 ||
             ![label pointInside:localPoint withEvent:nil]) {
-            return nil;
-        }
-        CGRect textRect = [label textRectForBounds:label.bounds limitedToNumberOfLines:label.numberOfLines];
-        if (!CGRectContainsPoint(textRect, localPoint)) {
             return nil;
         }
         return label;
@@ -175,7 +168,10 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
         wechattextreplace_longPressDiagnostic(@"switch_disabled");
         return NO;
     }
-    if (touch.window == nil || !touch.window.isKeyWindow || touch.window.windowLevel != UIWindowLevelNormal) {
+    UIWindow *gestureWindow = [gestureRecognizer.view isKindOfClass:UIWindow.class]
+        ? (UIWindow *)gestureRecognizer.view : nil;
+    if (touch.window == nil || touch.window != gestureWindow ||
+        touch.window.windowLevel != UIWindowLevelNormal) {
         wechattextreplace_longPressDiagnostic(@"filter_window");
         return NO;
     }
@@ -240,7 +236,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         return;
     }
     UIWindow *window = (UIWindow *)recognizer.view;
-    if (![window isKindOfClass:UIWindow.class] || !window.isKeyWindow || window.isHidden ||
+    if (![window isKindOfClass:UIWindow.class] || window.isHidden ||
         window.windowLevel != UIWindowLevelNormal) {
         return;
     }

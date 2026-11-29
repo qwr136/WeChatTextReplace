@@ -136,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.75"' in code,
+            'wechattextreplace_version = @"0.76"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -182,7 +182,7 @@ def check_long_press_add_contract(project, name):
             'requireGestureRecognizerToFail:gestureRecognizer' in hooks and
             'return NO;' in hooks[hooks.index('shouldRecognizeSimultaneouslyWithGestureRecognizer:'):],
             'eligible text long-press must open quick-add without simultaneous native menus')
-    for token in ('textRectForBounds:label.bounds', 'label.adjustsFontSizeToFitWidth',
+    for token in ('[label pointInside:localPoint',
                   'wechattextreplace_longPressExcludedResponderChain', 'wechattextreplace_longPressAddEnabled',
                   'presentedViewController != nil'):
         require(token in hooks, 'long-press safe text gating missing: ' + token)

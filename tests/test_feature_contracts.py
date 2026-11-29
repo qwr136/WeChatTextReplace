@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.75"', manager)
+        self.assertIn('wechattextreplace_version = @"0.76"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -97,7 +97,9 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('wechattextreplace_findTextLabelInView(touch.window, point)', long_press)
         self.assertIn('wechattextreplace_findTextLabelInView(window, point)', long_press)
         self.assertNotIn('wechattextreplace_findTextLabelInView(hitView, point)', long_press)
-        self.assertIn('textRectForBounds:label.bounds', long_press)
+        self.assertNotIn('textRectForBounds:label.bounds', long_press)
+        self.assertIn('touch.window != gestureWindow', long_press)
+        self.assertIn('[label pointInside:localPoint', long_press)
         self.assertIn('label.attributedText != nil ? label.attributedText.string : label.text', long_press)
         self.assertNotIn('label.attributedText != nil ||', long_press)
         self.assertNotIn('label.numberOfLines != 1', long_press)
@@ -106,7 +108,6 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('pointInside:childPoint', long_press)
         self.assertIn('filter_chat_context', long_press)
         self.assertIn('miss_touch_%@', long_press)
-        self.assertIn('label.adjustsFontSizeToFitWidth', long_press)
         self.assertIn('@"messagecell"', long_press)
         self.assertIn('@"basemsgcontent"', long_press)
         self.assertIn('wechattextreplace_longPressAddEnabled', long_press)
@@ -174,7 +175,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.75"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.76"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -204,7 +205,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.75')
+        self.assertEqual(manifest['version'], '0.76')
 
 
 if __name__ == '__main__':
