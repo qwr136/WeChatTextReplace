@@ -44,7 +44,7 @@ def reports(modes):
                     if mode == 'drift':
                         events += ['candidate_revalidated phase=began drift=1',
                                    'candidate_revalidated phase=present drift=1']
-                stages += ['0.000 81#%d %s' % (index, event) for event in events]
+                stages += ['0.000 82#%d %s' % (index, event) for event in events]
             if mode == 'drift' or mode.startswith('late_'):
                 control = mode == 'late_control'
                 mutations.append(dict(press_index=index, delay_seconds=0.125,
@@ -61,7 +61,29 @@ def reports(modes):
             for index in (1, 2, 3):
                 release += [dict(event='began', press_index=index, trace_id=index, phase=0, touch_view_is_container=True, process_id=100),
                             dict(event='ended', press_index=index, trace_id=index, phase=3, touch_view_is_container=True, process_id=100)]
-        data[mode] = dict(diagnostic_stages=stages, mutations=mutations, process_id=100, release_events=release)
+        if mode == 'diagnostic_off':
+            stages = []
+        elif not stages:
+            stages = ['0.000 installer_requested']
+        elif mode in ('plain', 'empty_image', 'release_boundary', 'role_nav', 'role_member',
+                      'diagnostic_reenabled', 'role_button'):
+            for index in range(1, count + 1):
+                if mode in ('diagnostic_reenabled', 'role_button'):
+                    stages += ['0.000 82#%d %s' % (index, event) for event in
+                               ('gesture_began', 'popup_present_requested', 'lifecycle_reset')]
+                stages += ['0.000 82#%d candidate_revalidated phase=%s' % (index, phase)
+                           for phase in ('began', 'present')]
+                if mode == 'role_button':
+                    stages += ['0.000 82#%d candidate_role kind=3' % index]
+        data[mode] = dict(diagnostic_stages=stages, mutations=mutations, process_id=100, release_events=release,
+            case=mode, source='WeChatTextReplace 原词预填验证', scene_id='scene-test', main_thread=True,
+            key_window=True, enabled=mode not in ('disabled', 'late_disabled'),
+            diagnostic_enabled=mode != 'diagnostic_off',
+            diagnostic_transitions=[dict(enabled=state, process_id=100) for state in
+                ([False, True] if mode == 'diagnostic_reenabled' else [mode != 'diagnostic_off'])],
+            gestures=[dict(**{'class': 'WeChatTextReplaceLongPressRecognizer'}, enabled=True, state=0, duration=0.50)],
+            presented_class='UIAlertController', presented_title='添加词句规则', prefill='WeChatTextReplace 原词预填验证',
+            button_action_count=0)
     return data
 
 
@@ -114,7 +136,7 @@ class E2EDiagnosticSchemaTests(unittest.TestCase):
                         check()
             data = reports(modes)
             data['drift']['diagnostic_stages'] = [line for line in data['drift']['diagnostic_stages']
-                if '81#3 popup_present_requested' not in line]
+                if '82#3 popup_present_requested' not in line]
             write_reports(output, data)
             with self.assertRaises(RuntimeError):
                 check()

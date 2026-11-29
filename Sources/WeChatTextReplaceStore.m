@@ -2,6 +2,8 @@
 #import <dispatch/dispatch.h>
 
 NSNotificationName const WeChatTextReplaceLongPressAddEnabledDidChangeNotification = @"com.minis.wechattextreplace.long-press-add-enabled-changed";
+NSNotificationName const WeChatTextReplaceLongPressDiagnosticEnabledDidChangeNotification = @"com.minis.wechattextreplace.long-press-diagnostic-enabled-changed";
+static NSString * const wechattextreplace_longPressDiagnosticEnabledDefaultsKey = @"com.minis.wechattextreplace.long-press-diagnostic-enabled";
 static NSString * const wechattextreplace_longPressAddEnabledDefaultsKey = @"com.minis.wechattextreplace.long-press-add-enabled";
 static NSString * const wechattextreplace_longPressDiagnosticDefaultsKey = @"com.minis.wechattextreplace.long-press-diagnostic-stages";
 static NSString * const wechattextreplace_rulesDefaultsKey = @"com.minis.wechattextreplace.rules";
@@ -11,6 +13,9 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
 
 @interface WeChatTextReplaceStore ()
 @property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *wechattextreplace_cachedRules;
+// Both diagnostic preference fields are protected by @synchronized (self).
+@property (nonatomic, assign) BOOL wechattextreplace_diagnosticPreferenceLoaded;
+@property (nonatomic, assign) BOOL wechattextreplace_cachedDiagnosticEnabled;
 @end
 
 @implementation WeChatTextReplaceStore
@@ -108,10 +113,41 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
     return [value isKindOfClass:NSNumber.class] && [value boolValue];
 }
 
+- (BOOL)wechattextreplace_longPressDiagnosticEnabled {
+    @synchronized (self) {
+        if (!self.wechattextreplace_diagnosticPreferenceLoaded) {
+            id value = [NSUserDefaults.standardUserDefaults objectForKey:wechattextreplace_longPressDiagnosticEnabledDefaultsKey];
+            self.wechattextreplace_cachedDiagnosticEnabled = [value isKindOfClass:NSNumber.class] && [value boolValue];
+            self.wechattextreplace_diagnosticPreferenceLoaded = YES;
+        }
+        return self.wechattextreplace_cachedDiagnosticEnabled;
+    }
+}
+
+- (void)wechattextreplace_setLongPressDiagnosticEnabled:(BOOL)enabled {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self wechattextreplace_setLongPressDiagnosticEnabled:enabled]; });
+        return;
+    }
+    enabled = enabled ? YES : NO;
+    BOOL previous;
+    @synchronized (self) {
+        previous = [self wechattextreplace_longPressDiagnosticEnabled];
+        [NSUserDefaults.standardUserDefaults setBool:enabled forKey:wechattextreplace_longPressDiagnosticEnabledDefaultsKey];
+        self.wechattextreplace_cachedDiagnosticEnabled = enabled;
+    }
+    if (previous != enabled) {
+        [NSNotificationCenter.defaultCenter postNotificationName:WeChatTextReplaceLongPressDiagnosticEnabledDidChangeNotification object:self];
+    }
+}
+
 - (void)wechattextreplace_recordLongPressDiagnosticStage:(NSString *)stage {
+    if (![self wechattextreplace_longPressDiagnosticEnabled]) return;
     if (stage.length == 0 || stage.length > 224) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     @synchronized (self) {
+        // A disable may have run after the fast guard; never append after it completes.
+        if (!self.wechattextreplace_cachedDiagnosticEnabled) return;
         id stored = [defaults objectForKey:wechattextreplace_longPressDiagnosticDefaultsKey];
         NSMutableArray<NSString *> *stages = [stored isKindOfClass:NSArray.class]
             ? [stored mutableCopy] : [NSMutableArray array];

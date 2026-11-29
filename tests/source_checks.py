@@ -136,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.81"' in code,
+            'wechattextreplace_version = @"0.82"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -176,7 +176,7 @@ def check_long_press_add_contract(project, name):
     store = strip_comments((project / ('Sources/' + name + 'Store.m')).read_text(encoding='utf-8'))
     editor = strip_comments((project / ('Sources/' + name + 'Editor.m')).read_text(encoding='utf-8'))
     entry = strip_comments((project / ('Sources/' + name + 'Entry.m')).read_text(encoding='utf-8'))
-    require('minimumPressDuration = 0.65' in hooks and 'recognizer.cancelsTouchesInView = NO' in hooks,
+    require('minimumPressDuration = 0.50' in hooks and 'recognizer.cancelsTouchesInView = NO' in hooks,
             'long press must use a bounded hold without cancelling app touches')
     require('shouldRequireFailureOfGestureRecognizer:' in hooks and
             'requireGestureRecognizerToFail:gestureRecognizer' in hooks and

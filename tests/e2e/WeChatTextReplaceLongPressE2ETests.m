@@ -14,7 +14,9 @@
     NSPredicate *installed = [NSPredicate predicateWithFormat:@"label == 'ready'"];
     XCTNSPredicateExpectation *wait = [[XCTNSPredicateExpectation alloc] initWithPredicate:installed object:ready];
     XCTAssertEqual([XCTWaiter waitForExpectations:@[wait] timeout:5], XCTWaiterResultCompleted);
-    XCUIElement *label = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2ETarget"];
+    XCUIElement *label = [mode isEqual:@"role_button"]
+        ? self.wechattextreplace_app.buttons[@"WeChatTextReplaceE2ETarget"]
+        : self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2ETarget"];
     if (![mode isEqual:@"opaque"]) XCTAssertTrue([label waitForExistenceWithTimeout:5]);
     return label;
 }
@@ -90,11 +92,11 @@
     }
 }
 - (void)testWeChatTextReplaceNearThresholdReleaseRepeatsThreeTimesInOneProcess {
-    // Real XCUI down/up at 0.74 seconds; one process, no sleeps or fake states.
+    // Real XCUI down/up at 0.60 seconds against the 0.50-second threshold.
     XCUIElement *label = [self wechattextreplace_launch:@"release_boundary"];
     for (NSUInteger index = 0; index < 3; index++) {
         XCTAssertTrue(label.hittable);
-        [label pressForDuration:0.74];
+        [label pressForDuration:0.60];
         XCUIElement *alert = self.wechattextreplace_app.alerts[@"添加词句规则"];
         XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
         XCTAssertEqual(alert.textFields.count, 2u);
@@ -134,6 +136,43 @@
 - (void)testWeChatTextReplaceSameTextBodyDoesNotGainNicknameRole {
     [[self wechattextreplace_launch:@"role_body"] pressForDuration:1.0];
     [self wechattextreplace_assertNoPopup];
+}
+- (void)wechattextreplace_assertProductionPopup {
+    XCUIElement *alert = self.wechattextreplace_app.alerts[@"添加词句规则"];
+    XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
+    XCTAssertEqual(alert.textFields.count, 2u);
+    XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
+    XCTAssertTrue(alert.buttons[@"取消"].exists);
+    XCTAssertTrue(alert.buttons[@"保存"].exists);
+}
+- (void)testWeChatTextReplaceDiagnosticOffStillPrefillsProductionEditor {
+    XCUIElement *label = [self wechattextreplace_launch:@"diagnostic_off"];
+    XCTAssertEqualObjects(self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EDiagnosticStatus"].label, @"diagnostic=off");
+    XCTAssertTrue(label.hittable);
+    [label pressForDuration:0.60];
+    // Empty traces never stand in for a successful real production popup.
+    [self wechattextreplace_assertProductionPopup];
+}
+- (void)testWeChatTextReplaceDiagnosticReenabledInSameProcessPrefillsProductionEditor {
+    XCUIElement *label = [self wechattextreplace_launch:@"diagnostic_reenabled"];
+    XCUIElement *status = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EDiagnosticStatus"];
+    XCTAssertEqualObjects(status.label, @"diagnostic=off");
+    XCUIElement *enable = self.wechattextreplace_app.buttons[@"WeChatTextReplaceE2EEnableDiagnostics"];
+    XCTAssertTrue(enable.hittable);
+    [enable tap];
+    XCTNSPredicateExpectation *enabled = [[XCTNSPredicateExpectation alloc]
+        initWithPredicate:[NSPredicate predicateWithFormat:@"label == 'diagnostic=on'"] object:status];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[enabled] timeout:3], XCTWaiterResultCompleted);
+    XCTAssertTrue(label.hittable);
+    [label pressForDuration:0.60];
+    [self wechattextreplace_assertProductionPopup];
+}
+- (void)testWeChatTextReplaceExactButtonTitleRolePrefills {
+    XCUIElement *button = [self wechattextreplace_launch:@"role_button"];
+    XCTAssertTrue(button.hittable);
+    [button pressForDuration:0.60];
+    [self wechattextreplace_assertProductionPopup];
+    // Host records touchUpInside count separately; no unverified suppression claim.
 }
 - (void)tearDown {
     if (self.wechattextreplace_app) {

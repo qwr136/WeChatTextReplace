@@ -23,7 +23,7 @@ UDID = None
 COMMAND_INDEX = 0
 MODES = ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled', 'drift',
          'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled', 'release_boundary',
-         'role_nav', 'role_member', 'role_body')
+         'role_nav', 'role_member', 'role_body', 'diagnostic_off', 'diagnostic_reenabled', 'role_button')
 TEST_COUNT = len(MODES)
 
 def remaining():
@@ -94,9 +94,50 @@ def verify_trace_closure():
     for mode in MODES:
         path = OUT / 'WeChatTextReplace-host-diagnostics' / ('WeChatTextReplaceE2E-' + mode + '.json')
         report = json.loads(path.read_text())
+        if (type(report) is not dict or report.get('case') != mode
+                or report.get('source') != 'WeChatTextReplace 原词预填验证'
+                or type(report.get('process_id')) is not int or report['process_id'] <= 0
+                or type(report.get('scene_id')) is not str or not report['scene_id']
+                or report.get('main_thread') is not True or report.get('key_window') is not True
+                or type(report.get('enabled')) is not bool
+                or type(report.get('diagnostic_enabled')) is not bool
+                or type(report.get('diagnostic_stages')) is not list
+                or not all(type(line) is str for line in report['diagnostic_stages'])
+                or type(report.get('mutations')) is not list
+                or type(report.get('release_events')) is not list):
+            raise RuntimeError('Malformed or mismatched live host diagnostic schema: ' + mode)
+        if report['diagnostic_enabled'] is not (mode != 'diagnostic_off'):
+            raise RuntimeError('Unexpected production diagnostic preference: ' + mode)
+        transitions = report.get('diagnostic_transitions')
+        expected_transitions = [False, True] if mode == 'diagnostic_reenabled' else [mode != 'diagnostic_off']
+        if (type(transitions) is not list or len(transitions) != len(expected_transitions)
+                or any(type(item) is not dict or item.get('enabled') is not expected
+                       or type(item.get('process_id')) is not int or item['process_id'] != report['process_id']
+                       for item, expected in zip(transitions, expected_transitions))):
+            raise RuntimeError('Diagnostic preference transitions must belong to this same process: ' + mode)
+        gestures = report.get('gestures')
+        if (type(gestures) is not list or len(gestures) != 1
+                or type(gestures[0]) is not dict
+                or gestures[0].get('class') != 'WeChatTextReplaceLongPressRecognizer'
+                or type(gestures[0].get('enabled')) is not bool
+                or type(gestures[0].get('state')) is not int
+                or type(gestures[0].get('duration')) not in (int, float)
+                or gestures[0]['duration'] != 0.50):
+            raise RuntimeError('Expected one real production recognizer with a 0.50-second threshold: ' + mode)
+        if mode == 'diagnostic_off':
+            if (report['diagnostic_stages'] != [] or report['enabled'] is not True
+                    or report.get('presented_class') != 'UIAlertController'
+                    or report.get('presented_title') != '添加词句规则'
+                    or report.get('prefill') != report['source']):
+                raise RuntimeError('Diagnostics OFF requires a real prefilled production popup AND empty traces')
+            checks[mode] = {'candidate_ids': [], 'process_id': report['process_id'],
+                            'diagnostic_enabled': False, 'status': 'PASS'}
+            continue
+        if not report['diagnostic_stages']:
+            raise RuntimeError('Diagnostic-enabled scenarios require recorded production events: ' + mode)
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'81#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'82#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -112,17 +153,22 @@ def verify_trace_closure():
                 begins = [line for line in lines if 'lifecycle_touches_began' in line]
                 if not all('maxDistance=0.00' in line for line in begins):
                     raise RuntimeError('New short-tap movement baseline was not reset')
-        elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member'):
+        elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member',
+                      'diagnostic_reenabled', 'role_button'):
             successes = {key: lines for key, lines in candidates.items()
                          if all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
                          and any('lifecycle_' in line for line in lines)}
             required = 3 if mode in ('drift', 'release_boundary') else 1
             if len(successes) != required:
                 raise RuntimeError('Expected %d same-ID candidate/Began/popup closures for %s, got %d' % (required, mode, len(successes)))
-            if mode in ('role_nav', 'role_member'):
-                kind = '1' if mode == 'role_nav' else '2'
+            if mode in ('role_nav', 'role_member', 'role_button'):
+                kind = {'role_nav': '1', 'role_member': '2', 'role_button': '3'}[mode]
                 if not all(any('candidate_role kind=' + kind in line for line in lines) for lines in successes.values()):
                     raise RuntimeError('Successful role candidate lacks its exact kind under the same trace ID: ' + mode)
+            for key, lines in successes.items():
+                if not all(any('candidate_revalidated' in line and 'phase=' + phase in line for line in lines)
+                           for phase in ('began', 'present')):
+                    raise RuntimeError('Successful popup lacks same-ID Began/presentation revalidation: ' + key)
             if mode == 'release_boundary':
                 if set(successes) != set(candidates):
                     raise RuntimeError('Every near-threshold candidate must present successfully')
@@ -171,7 +217,8 @@ def verify_trace_closure():
                         or item['initial_touch_view_class'] != 'WeChatTextReplaceE2EMutatingContainer'
                         or item['touch_view_class_after'] != 'WeChatTextReplaceE2EMutatingContainer'
                         or item['touch_still_original'] is not True
-                        or not (0.10 <= item['delay_seconds'] < 0.60)):
+                        or type(item['delay_seconds']) not in (int, float)
+                        or not (0.10 <= item['delay_seconds'] < 0.45)):
                     raise RuntimeError('Mutation did not occur between actual touch-down and Began: ' + mode)
                 if mode in ('drift', 'late_black', 'late_control'):
                     expected_hit = 'UIControl' if mode == 'late_control' else 'WeChatTextReplaceE2EDriftOverlay'

@@ -130,8 +130,27 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *wechattextreplace_mutations;
 @property(nonatomic, strong) NSMutableArray<NSString *> *wechattextreplace_observedStages;
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *wechattextreplace_releaseEvents;
+@property(nonatomic, strong) NSMutableArray<NSDictionary *> *wechattextreplace_diagnosticTransitions;
+@property(nonatomic, strong) UILabel *wechattextreplace_diagnosticStatus;
+@property(nonatomic) NSUInteger wechattextreplace_buttonActionCount;
 @end
 @implementation WeChatTextReplaceE2ESceneDelegate
+- (void)wechattextreplace_buttonActivated {
+    self.wechattextreplace_buttonActionCount++;
+    [self wechattextreplace_snapshot];
+}
+- (void)wechattextreplace_recordDiagnosticState {
+    BOOL enabled = [WeChatTextReplaceStore wechattextreplace_sharedStore].wechattextreplace_longPressDiagnosticEnabled;
+    [self.wechattextreplace_diagnosticTransitions addObject:@{
+        @"enabled": enabled ? @YES : @NO, @"process_id": @(getpid())}];
+    self.wechattextreplace_diagnosticStatus.text = enabled ? @"diagnostic=on" : @"diagnostic=off";
+}
+- (void)wechattextreplace_enableDiagnostics {
+    // Real XCUI button delivery changes only the production Store preference.
+    [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_setLongPressDiagnosticEnabled:YES];
+    [self wechattextreplace_recordDiagnosticState];
+    [self wechattextreplace_snapshot];
+}
 - (void)wechattextreplace_snapshot {
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
     for (NSString *stage in store.wechattextreplace_longPressDiagnosticStages)
@@ -150,11 +169,15 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
     NSDictionary *snapshot = @{@"case": self.wechattextreplace_case, @"source": WeChatTextReplaceE2EOriginal,
         @"enabled": @(store.wechattextreplace_longPressAddEnabled), @"main_thread": @(NSThread.isMainThread),
         @"key_window": @(self.window.isKeyWindow), @"gestures": gestures,
+        @"scene_id": self.window.windowScene.session.persistentIdentifier ?: @"",
+        @"diagnostic_enabled": store.wechattextreplace_longPressDiagnosticEnabled ? @YES : @NO,
+        @"diagnostic_transitions": self.wechattextreplace_diagnosticTransitions ?: @[],
         @"hit_view": NSStringFromClass([self.window hitTest:point withEvent:nil].class) ?: @"nil",
         @"presented_class": presented ? NSStringFromClass(presented.class) : @"",
         @"presented_title": presented.title ?: @"", @"prefill": prefill,
         @"process_id": @(getpid()), @"mutations": self.wechattextreplace_mutations ?: @[],
         @"release_events": self.wechattextreplace_releaseEvents ?: @[],
+        @"button_action_count": @(self.wechattextreplace_buttonActionCount),
         @"diagnostic_stages": self.wechattextreplace_observedStages ?: @[]};
     NSData *data = [NSJSONSerialization dataWithJSONObject:snapshot options:NSJSONWritingPrettyPrinted error:nil];
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
@@ -186,6 +209,31 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
     // Keep UILabel's default noninteractive behavior, as in real label containers.
     [controller.view addSubview:target];
     self.wechattextreplace_target = target;
+    self.wechattextreplace_diagnosticTransitions = [NSMutableArray array];
+    UILabel *diagnosticStatus = [[UILabel alloc] initWithFrame:CGRectMake(24, 380, self.window.bounds.size.width - 48, 40)];
+    diagnosticStatus.accessibilityIdentifier = @"WeChatTextReplaceE2EDiagnosticStatus";
+    self.wechattextreplace_diagnosticStatus = diagnosticStatus;
+    if ([self.wechattextreplace_case hasPrefix:@"diagnostic_"]) [controller.view addSubview:diagnosticStatus];
+    [self wechattextreplace_recordDiagnosticState];
+    if ([self.wechattextreplace_case isEqual:@"diagnostic_reenabled"]) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.frame = CGRectMake(24, 440, self.window.bounds.size.width - 48, 50);
+        button.accessibilityIdentifier = @"WeChatTextReplaceE2EEnableDiagnostics";
+        [button setTitle:@"Enable diagnostic recording" forState:UIControlStateNormal];
+        [button addTarget:self action:@selector(wechattextreplace_enableDiagnostics) forControlEvents:UIControlEventTouchUpInside];
+        [controller.view addSubview:button];
+    }
+    if ([self.wechattextreplace_case isEqual:@"role_button"]) {
+        [target removeFromSuperview];
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        button.frame = CGRectMake(24, 220, self.window.bounds.size.width - 48, 120);
+        button.accessibilityIdentifier = @"WeChatTextReplaceE2ETarget";
+        [button setTitle:WeChatTextReplaceE2EOriginal forState:UIControlStateNormal];
+        [button addTarget:self action:@selector(wechattextreplace_buttonActivated) forControlEvents:UIControlEventTouchUpInside];
+        [controller.view addSubview:button];
+        [button layoutIfNeeded];
+        self.wechattextreplace_target = button.titleLabel;
+    }
     if ([self.wechattextreplace_case isEqual:@"role_nav"]) {
         UINavigationBar *bar = [[UINavigationBar alloc] initWithFrame:CGRectMake(0, 210, self.window.bounds.size.width, 100)];
         UINavigationItem *item = [[UINavigationItem alloc] initWithTitle:WeChatTextReplaceE2EOriginal];
@@ -302,8 +350,14 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace åŽŸè¯
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
     [store wechattextreplace_saveRules:@[]];
     [store wechattextreplace_setQuickAddEnabled:NO];
-    BOOL enabled = ![NSProcessInfo.processInfo.environment[@"WECHATTEXTREPLACE_E2E_CASE"] isEqual:@"disabled"];
+    NSString *mode = NSProcessInfo.processInfo.environment[@"WECHATTEXTREPLACE_E2E_CASE"];
+    BOOL enabled = ![mode isEqual:@"disabled"];
     [store wechattextreplace_setLongPressAddEnabled:enabled];
+    // Every pre-existing case explicitly opts in; production defaults stay OFF.
+    if ([mode isEqual:@"diagnostic_off"] || [mode isEqual:@"diagnostic_reenabled"])
+        [store wechattextreplace_setLongPressDiagnosticEnabled:NO];
+    else
+        [store wechattextreplace_setLongPressDiagnosticEnabled:YES];
     if (!wechattextreplace_installHooks()) {
         NSLog(@"WeChatTextReplace E2E production hooks installation failed");
         abort();
