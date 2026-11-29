@@ -74,6 +74,8 @@ jobs:
         run: sh tests/run_rules_tests.sh
       - name: Run native plugin manager runtime tests
         run: sh tests/run_plugin_manager_tests.sh
+      - name: Run native long-press UIKit regression tests
+        run: sh tests/run_long_press_uikit_tests.sh
       - name: Compile and sign
         run: ./build.sh
       - name: Verify dylib and save receipt
@@ -88,6 +90,7 @@ jobs:
             artifacts/WeChatTextReplace.dylib
             reports/build-receipt.json
             reports/dylib-validation.json
+            artifacts/WeChatTextReplaceLongPressUIKit/
             reports/toolchain-verification.json
             toolchain-lock.json
           if-no-files-found: error

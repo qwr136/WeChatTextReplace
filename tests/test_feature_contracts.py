@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.77"', manager)
+        self.assertIn('wechattextreplace_version = @"0.78"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -94,9 +94,9 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('shouldRequireFailureOfGestureRecognizer:', long_press)
         self.assertIn('requireGestureRecognizerToFail:gestureRecognizer', long_press)
         self.assertIn('shouldRecognizeSimultaneouslyWithGestureRecognizer:', long_press)
-        self.assertIn('wechattextreplace_findTextLabelInView(touch.window, point)', long_press)
-        self.assertIn('wechattextreplace_findTextLabelInView(window, point)', long_press)
-        self.assertNotIn('wechattextreplace_findTextLabelInView(hitView, point)', long_press)
+        self.assertIn('wechattextreplace_findTextLabelInView(touch.view, point)', long_press)
+        self.assertIn('wechattextreplace_findTextLabelInView(hitView, point)', long_press)
+        self.assertNotIn('wechattextreplace_findTextLabelInView(window, point)', long_press)
         self.assertNotIn('textRectForBounds:label.bounds', long_press)
         self.assertIn('touch.window != gestureWindow', long_press)
         self.assertIn('[label pointInside:localPoint', long_press)
@@ -123,6 +123,19 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertFalse(any((ROOT / 'Sources' / name).exists() for name in (
             'WeChatTextReplaceMediaHooks.m', 'WeChatTextReplaceMediaStore.m',
             'WeChatTextReplaceMediaDecoder.m', 'WeChatTextReplaceMediaOverlay.m')))
+
+    def test_long_press_obstruction_requires_geometry_and_propagates(self):
+        source = LONG_PRESS.read_text(encoding='utf-8')
+        self.assertIn('BOOL coversPoint = CGRectContainsPoint(view.bounds, localPoint)', source)
+        self.assertIn('*blocked = coversPoint &&', source)
+        self.assertIn('if (childBlocked)', source)
+        self.assertIn('CGRectContainsPoint(ancestor.bounds, ancestorPoint)', source)
+        self.assertIn('NSUInteger budget = 512', source)
+        self.assertIn('depth > 64', source)
+        workflow = (ROOT / '.github/workflows/build.yml').read_text(encoding='utf-8')
+        self.assertIn('sh tests/run_long_press_uikit_tests.sh', workflow)
+        self.assertTrue((ROOT / 'tests/WeChatTextReplaceLongPressUIKitTests.m').is_file())
+        self.assertTrue((ROOT / 'tests/run_long_press_uikit_tests.sh').is_file())
 
     def test_long_press_disabled_by_default_and_independent_from_double_tap(self):
         store = STORE.read_text(encoding='utf-8')
@@ -178,7 +191,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.77"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.78"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -208,7 +221,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.77')
+        self.assertEqual(manifest['version'], '0.78')
 
 
 if __name__ == '__main__':

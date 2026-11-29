@@ -136,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.77"' in code,
+            'wechattextreplace_version = @"0.78"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -200,6 +200,12 @@ def check_long_press_add_contract(project, name):
             'long-press original text must be editable and saved only as a rule')
     require('wechattextreplace_installLongPressGestures();' in entry,
             'entry does not install the independent long-press recognizer')
+    require('CGRectContainsPoint(view.bounds, localPoint)' in hooks and
+            '*blocked = coversPoint &&' in hooks and 'if (childBlocked)' in hooks and
+            'CGRectContainsPoint(ancestor.bounds, ancestorPoint)' in hooks and
+            'wechattextreplace_findTextLabelInView(touch.view, point)' in hooks and
+            'wechattextreplace_findTextLabelInView(hitView, point)' in hooks,
+            'long-press must scope to the hit subtree and propagate only geometric obstructions')
     require('if (label != nil) return label;' in hooks and 'UIImageView.class' in hooks and
             'filter_chat_context' in hooks and 'miss_touch_%@' in hooks and
             'wechattextreplace_traceViewTree(touch.view, point' in hooks and 'label_eligible_' in hooks and

@@ -78,66 +78,86 @@ static BOOL wechattextreplace_longPressExcludedResponderChain(UIResponder *respo
 }
 
 static BOOL wechattextreplace_longPressViewIsVisibleAtPoint(UIView *view, CGPoint windowPoint) {
-    if (view == nil || view.hidden || view.alpha < 0.01 || view.window == nil ||
-        wechattextreplace_isInternalView(view)) {
-        return NO;
-    }
-    CGPoint point = [view convertPoint:windowPoint fromView:view.window];
-    if (view.clipsToBounds && ![view pointInside:point withEvent:nil]) {
-        return NO;
-    }
-    for (UIView *ancestor = view.superview; ancestor != nil; ancestor = ancestor.superview) {
-        if (ancestor.hidden || ancestor.alpha < 0.01 || wechattextreplace_isInternalView(ancestor)) {
+    if (view == nil || view.window == nil) return NO;
+    for (UIView *ancestor = view; ancestor != nil; ancestor = ancestor.superview) {
+        if (ancestor.hidden || ancestor.alpha < 0.01 || wechattextreplace_isInternalView(ancestor) ||
+            [ancestor isKindOfClass:UIControl.class] || [ancestor isKindOfClass:UITextView.class]) {
             return NO;
         }
-        if (ancestor.clipsToBounds) {
-            CGPoint ancestorPoint = [ancestor convertPoint:windowPoint fromView:view.window];
-            if (![ancestor pointInside:ancestorPoint withEvent:nil]) {
-                return NO;
-            }
-        }
+        // Clipping is geometry, not a container's custom touch-handling policy.
+        CGPoint ancestorPoint = [ancestor convertPoint:windowPoint fromView:view.window];
+        if (ancestor.clipsToBounds && !CGRectContainsPoint(ancestor.bounds, ancestorPoint)) return NO;
     }
     return YES;
 }
 
-static UILabel *wechattextreplace_findTextLabelInView(UIView *view, CGPoint windowPoint) {
-    if (view == nil || view.hidden || view.alpha < 0.01 ||
-        wechattextreplace_isInternalView(view) || [view isKindOfClass:UIControl.class] ||
-        [view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class] ||
-        wechattextreplace_longPressExcludedClass(object_getClass(view))) {
+static UILabel *wechattextreplace_findTextLabelInViewWithState(UIView *view, CGPoint windowPoint,
+                                                              NSUInteger depth, NSUInteger *budget,
+                                                              BOOL *blocked) {
+    *blocked = NO;
+    if (view == nil || view.hidden || view.alpha < 0.01 || view.window == nil) return nil;
+    if (depth > 64 || *budget == 0) {
+        *blocked = YES;
         return nil;
     }
+    *budget -= 1;
     CGPoint localPoint = [view convertPoint:windowPoint fromView:view.window];
-    if (view.clipsToBounds && ![view pointInside:localPoint withEvent:nil]) {
+    BOOL coversPoint = CGRectContainsPoint(view.bounds, localPoint);
+    if (view.clipsToBounds && !coversPoint) return nil;
+    if (wechattextreplace_isInternalView(view) || [view isKindOfClass:UIControl.class] ||
+        [view isKindOfClass:UITextField.class] || [view isKindOfClass:UITextView.class] ||
+        wechattextreplace_longPressExcludedClass(object_getClass(view)) ||
+        ([view isKindOfClass:UIWindow.class] && ((UIWindow *)view).windowLevel != UIWindowLevelNormal)) {
+        *blocked = coversPoint;
         return nil;
     }
     if ([view isKindOfClass:UILabel.class]) {
         UILabel *label = (UILabel *)view;
         NSString *text = label.attributedText != nil ? label.attributedText.string : label.text;
-        if (text.length == 0 || text.length > 256 ||
-            ![label pointInside:localPoint withEvent:nil]) {
-            return nil;
+        if (text.length > 0 && text.length <= 256 &&
+            [label pointInside:localPoint withEvent:nil] &&
+            wechattextreplace_longPressViewIsVisibleAtPoint(label, windowPoint) &&
+            !wechattextreplace_longPressExcludedResponderChain(label)) {
+            return label;
         }
-        return label;
-    }
-    if ([view isKindOfClass:UIWindow.class] && ((UIWindow *)view).windowLevel != UIWindowLevelNormal) {
+        *blocked = coversPoint;
         return nil;
     }
     for (UIView *child in view.subviews.reverseObjectEnumerator) {
-        if (child.hidden || child.alpha < 0.01) {
-            continue;
-        }
-        // Wrapper views can report pointInside:NO even when a descendant label covers the touch.
-        UILabel *label = wechattextreplace_findTextLabelInView(child, windowPoint);
+        BOOL childBlocked = NO;
+        UILabel *label = wechattextreplace_findTextLabelInViewWithState(child, windowPoint,
+                                                                       depth + 1, budget, &childBlocked);
         if (label != nil) return label;
-        UIColor *background = child.backgroundColor;
-        if ([child isKindOfClass:UIControl.class] || [child isKindOfClass:UIImageView.class] ||
-            [child isKindOfClass:UITextField.class] || [child isKindOfClass:UITextView.class] ||
-            (background != nil && CGColorGetAlpha(background.CGColor) >= 0.98)) {
+        // Only an actual obstruction at this point stops lower siblings. Propagate it
+        // through transparent wrappers; unrelated images must never abort the search.
+        if (childBlocked) {
+            *blocked = YES;
             return nil;
         }
     }
+    UIColor *background = view.backgroundColor;
+    *blocked = coversPoint && ([view isKindOfClass:UIImageView.class] ||
+        (background != nil && CGColorGetAlpha(background.CGColor) * view.alpha >= 0.98));
     return nil;
+}
+
+static UILabel *wechattextreplace_findTextLabelInView(UIView *view, CGPoint windowPoint) {
+    NSUInteger budget = 512;
+    BOOL blocked = NO;
+    UILabel *label = wechattextreplace_findTextLabelInViewWithState(view, windowPoint, 0, &budget, &blocked);
+    if (label == nil) return nil;
+    // hitTest ignores noninteractive image overlays. Verify front siblings all the
+    // way to the window without ever selecting a candidate outside the touch tree.
+    for (UIView *branch = label; branch.superview != nil; branch = branch.superview) {
+        for (UIView *front in branch.superview.subviews.reverseObjectEnumerator) {
+            if (front == branch) break;
+            BOOL frontBlocked = NO;
+            UILabel *frontLabel = wechattextreplace_findTextLabelInViewWithState(front, windowPoint,
+                                                                                0, &budget, &frontBlocked);
+            if (frontLabel != nil || frontBlocked) return nil;
+        }
+    }
+    return label;
 }
 
 static UIViewController *wechattextreplace_visibleControllerFrom(UIViewController *controller, UIWindow *window) {
@@ -214,7 +234,7 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
         return NO;
     }
     CGPoint point = [touch locationInView:touch.window];
-    UILabel *label = wechattextreplace_findTextLabelInView(touch.window, point);
+    UILabel *label = wechattextreplace_findTextLabelInView(touch.view, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
         NSString *stage = [NSString stringWithFormat:@"miss_touch_%@", wechattextreplace_longPressClassCode(touch.view)];
@@ -271,14 +291,14 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         wechattextreplace_longPressDiagnostic(@"gesture_rejected_hit_view");
         return;
     }
-    UILabel *label = wechattextreplace_findTextLabelInView(window, point);
+    UILabel *label = wechattextreplace_findTextLabelInView(hitView, point);
     if (label == nil || !wechattextreplace_longPressViewIsVisibleAtPoint(label, point) ||
         wechattextreplace_longPressExcludedResponderChain(label)) {
         wechattextreplace_longPressDiagnostic(@"gesture_rejected_no_label");
         return;
     }
     wechattextreplace_longPressDiagnostic(@"gesture_label_matched");
-    NSString *originalText = [label.text copy];
+    NSString *originalText = [(label.attributedText != nil ? label.attributedText.string : label.text) copy];
     if (originalText.length == 0 || originalText.length > 256) {
         return;
     }
