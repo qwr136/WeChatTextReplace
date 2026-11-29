@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.78"', manager)
+        self.assertIn('wechattextreplace_version = @"0.79"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -94,8 +94,8 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('shouldRequireFailureOfGestureRecognizer:', long_press)
         self.assertIn('requireGestureRecognizerToFail:gestureRecognizer', long_press)
         self.assertIn('shouldRecognizeSimultaneouslyWithGestureRecognizer:', long_press)
-        self.assertIn('wechattextreplace_findTextLabelInView(touch.view, point)', long_press)
-        self.assertIn('wechattextreplace_findTextLabelInView(hitView, point)', long_press)
+        self.assertIn('wechattextreplace_findTextLabelInViewAudited(touch.view, point, audit)', long_press)
+        self.assertIn('wechattextreplace_findTextLabelInViewAudited(hitView, point, audit)', long_press)
         self.assertNotIn('wechattextreplace_findTextLabelInView(window, point)', long_press)
         self.assertNotIn('textRectForBounds:label.bounds', long_press)
         self.assertIn('touch.window != gestureWindow', long_press)
@@ -107,10 +107,10 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('UIImageView.class', long_press)
         self.assertNotIn('pointInside:childPoint', long_press)
         self.assertIn('filter_chat_context', long_press)
-        self.assertIn('miss_touch_%@', long_press)
-        self.assertIn('wechattextreplace_traceViewTree(touch.view, point', long_press)
-        self.assertIn('label_eligible_', long_press)
-        self.assertIn('NSUInteger budget = 20', long_press)
+        self.assertIn('wechattextreplace_hitSummary(audit)', long_press)
+        self.assertIn('wechattextreplace_traceEvent(traceID, @"touch_text_candidate")', long_press)
+        self.assertNotIn('label_eligible_', long_press)
+        self.assertNotIn('wechattextreplace_traceViewTree', long_press)
         self.assertIn('@"messagecell"', long_press)
         self.assertIn('@"basemsgcontent"', long_press)
         self.assertIn('wechattextreplace_longPressAddEnabled', long_press)
@@ -136,6 +136,26 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('sh tests/run_long_press_uikit_tests.sh', workflow)
         self.assertTrue((ROOT / 'tests/WeChatTextReplaceLongPressUIKitTests.m').is_file())
         self.assertTrue((ROOT / 'tests/run_long_press_uikit_tests.sh').is_file())
+
+    def test_empty_images_and_correlated_lifecycle_are_bounded(self):
+        code = LONG_PRESS.read_text()
+        recognizer = (ROOT / 'Sources/WeChatTextReplaceLongPressRecognizer.m').read_text()
+        for token in ('object_getClass(image) != UIImageView.class', 'image.highlightedImage != nil',
+                      'image.animationImages.count > 0', 'image.highlightedAnimationImages.count > 0',
+                      'layer.sublayers.count > 0', 'layer.contents != nil', 'layer.borderWidth > 0',
+                      'layer.shadowOpacity > 0', 'wechattextreplace_imageViewIsEmptyPlaceholder'):
+            self.assertIn(token, code)
+        for method in ('touchesBegan', 'touchesMoved', 'touchesEnded', 'touchesCancelled'):
+            self.assertEqual(recognizer.count('[super ' + method + ':touches withEvent:event]'), 1)
+        self.assertEqual(recognizer.count('[super reset]'), 1)
+        self.assertEqual(recognizer.count('[super setState:state]'), 1)
+        self.assertIn('systemUptime', recognizer)
+        self.assertIn('reserved ? 8U : 6U', recognizer)
+        self.assertIn('reset_before_super', recognizer)
+        self.assertNotIn('self.state =', recognizer)
+        self.assertIn('stages.count > 96', STORE.read_text())
+        self.assertIn('stage.length > 224', STORE.read_text())
+        self.assertIn('sh tests/run_long_press_e2e_tests.sh', (ROOT / '.github/workflows/build.yml').read_text())
 
     def test_long_press_disabled_by_default_and_independent_from_double_tap(self):
         store = STORE.read_text(encoding='utf-8')
@@ -191,7 +211,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.78"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.79"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -221,7 +241,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.78')
+        self.assertEqual(manifest['version'], '0.79')
 
 
 if __name__ == '__main__':

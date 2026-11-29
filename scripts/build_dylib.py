@@ -14,7 +14,8 @@ IDENTIFIER = 'com.minis.wechattextreplace'
 SOURCE_FILES = ('Sources/WeChatTextReplaceEntry.m', 'Sources/WeChatTextReplaceRules.m',
                 'Sources/WeChatTextReplaceStore.m', 'Sources/WeChatTextReplaceEditor.m',
                 'Sources/WeChatTextReplaceSettings.m', 'Sources/WeChatTextReplaceHooks.m',
-                'Sources/WeChatTextReplaceLongPress.m', 'Sources/WeChatTextReplacePluginManager.m')
+                'Sources/WeChatTextReplaceLongPress.m', 'Sources/WeChatTextReplaceLongPressRecognizer.m',
+                'Sources/WeChatTextReplacePluginManager.m')
 SDK_DIR = 'iPhoneOS16.5.sdk'
 TARGET = 'arm64-apple-ios15.0'
 
@@ -49,7 +50,7 @@ def build():
         run('/usr/bin/xcrun', '--sdk', 'iphoneos', 'clang',
             '-target', TARGET, '-isysroot', str(sdk), '-dynamiclib', '-fobjc-arc', '-Oz',
             '-fvisibility=hidden', '-Wall', '-Wextra',
-            '-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics',
+            '-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics', '-framework', 'QuartzCore',
             *SOURCE_FILES, '-o', str(staged))
         run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', '--identifier', IDENTIFIER, str(staged))
         run('/usr/bin/codesign', '--verify', '--strict', str(staged))

@@ -120,7 +120,7 @@ try:
         run('xcrun', '--sdk', 'iphonesimulator', 'clang',
             '-target', arch + '-apple-ios15.0-simulator', '-isysroot', sdk,
             '-fobjc-arc', '-fblocks', '-fmodules', '-Wall', '-Wextra',
-            '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics',
+            '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics', '-framework', 'QuartzCore',
             '-I', root / 'Sources', root / 'tests/WeChatTextReplaceLongPressUIKitTests.m',
             '-o', app / executable)
         run('/usr/bin/codesign', '--force', '--sign', '-', app)

@@ -83,6 +83,19 @@ jobs:
           name: long-press-uikit-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/WeChatTextReplaceLongPressUIKit/
           if-no-files-found: warn
+      - name: Run real long-press XCUITest end-to-end tests
+        run: sh tests/run_long_press_e2e_tests.sh
+      - name: Upload end-to-end evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: long-press-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/WeChatTextReplaceLongPressE2E/*.json
+            artifacts/WeChatTextReplaceLongPressE2E/*.log
+            artifacts/WeChatTextReplaceLongPressE2E/WeChatTextReplace-host-diagnostics/
+            artifacts/WeChatTextReplaceLongPressE2E/WeChatTextReplaceLongPressE2E.xcresult/
+          if-no-files-found: warn
       - name: Compile and sign
         run: ./build.sh
       - name: Verify dylib and save receipt

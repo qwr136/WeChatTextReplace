@@ -33,7 +33,7 @@ def check_builder(project, name, domain, minimum, sdk):
     required_sources = ('Sources/' + name + 'Rules.m', 'Sources/' + name + 'Store.m',
                        'Sources/' + name + 'Editor.m', 'Sources/' + name + 'Settings.m',
                        'Sources/' + name + 'Hooks.m', 'Sources/' + name + 'PluginManager.m',
-                       'Sources/' + name + 'LongPress.m')
+                       'Sources/' + name + 'LongPress.m', 'Sources/' + name + 'LongPressRecognizer.m')
     require(isinstance(inputs, (tuple, list)) and entry in inputs, 'builder lacks compileable named entry source')
     require(all(path in inputs for path in required_sources), 'builder omits a required rule, store, editor, hook or manager source')
     for path in inputs:
@@ -51,7 +51,7 @@ def check_builder(project, name, domain, minimum, sdk):
         "run(sys.executable, 'scripts/toolchain.py', 'verify', '--output', 'reports/local-toolchain.json')",
         "run('/usr/bin/xcrun', '--sdk', 'iphoneos', 'clang', '-target', TARGET, '-isysroot', str(sdk), "
         "'-dynamiclib', '-fobjc-arc', '-Oz', '-fvisibility=hidden', '-Wall', '-Wextra', "
-        "'-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics', *SOURCE_FILES, '-o', str(staged))",
+        "'-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'CoreGraphics', '-framework', 'QuartzCore', *SOURCE_FILES, '-o', str(staged))",
         "run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', '--identifier', IDENTIFIER, str(staged))",
         "run('/usr/bin/codesign', '--verify', '--strict', str(staged))",
         "run(sys.executable, 'tests/verify_dylib.py', '--project', '.', str(staged))",
@@ -136,7 +136,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.78"' in code,
+            'wechattextreplace_version = @"0.79"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -203,12 +203,12 @@ def check_long_press_add_contract(project, name):
     require('CGRectContainsPoint(view.bounds, localPoint)' in hooks and
             '*blocked = coversPoint &&' in hooks and 'if (childBlocked)' in hooks and
             'CGRectContainsPoint(ancestor.bounds, ancestorPoint)' in hooks and
-            'wechattextreplace_findTextLabelInView(touch.view, point)' in hooks and
-            'wechattextreplace_findTextLabelInView(hitView, point)' in hooks,
+            'wechattextreplace_findTextLabelInViewAudited(touch.view, point, audit)' in hooks and
+            'wechattextreplace_findTextLabelInViewAudited(hitView, point, audit)' in hooks,
             'long-press must scope to the hit subtree and propagate only geometric obstructions')
     require('if (label != nil) return label;' in hooks and 'UIImageView.class' in hooks and
-            'filter_chat_context' in hooks and 'miss_touch_%@' in hooks and
-            'wechattextreplace_traceViewTree(touch.view, point' in hooks and 'label_eligible_' in hooks and
+            'filter_chat_context' in hooks and 'wechattextreplace_hitSummary(audit)' in hooks and
+            'wechattextreplace_imageViewIsEmptyPlaceholder' in hooks and 'label_eligible_' not in hooks and
             'pointInside:childPoint' not in hooks,
             'text traversal must continue through wrapper views and expose safe class diagnostics')
     require('com.minis.wechattextreplace.long-press-diagnostic-stages' in store and

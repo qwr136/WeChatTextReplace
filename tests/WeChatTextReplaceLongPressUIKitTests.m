@@ -1,7 +1,10 @@
 // Real UIKit fixtures; the search/delegate implementation is imported, never copied.
 // Store/editor/internal-view are explicit test doubles. No WeChat binary is loaded.
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+// This standalone test translation unit imports production implementations only once.
+#import "../Sources/WeChatTextReplaceLongPressRecognizer.m"
 #import "../Sources/WeChatTextReplaceLongPress.m"
 
 NSNotificationName const WeChatTextReplaceLongPressAddEnabledDidChangeNotification =
@@ -54,6 +57,34 @@ BOOL wechattextreplace_isInternalView(UIView *view) {
 @implementation WeChatTextReplaceDerivedMessageCell @end
 @interface WeChatTextReplaceMMCPLabel : UILabel @end
 @implementation WeChatTextReplaceMMCPLabel @end
+
+// Unknown image/layer subclasses stay fail-closed, even if apparently empty.
+@interface WeChatTextReplaceUnknownImageView : UIImageView @end
+@implementation WeChatTextReplaceUnknownImageView @end
+@interface WeChatTextReplaceDrawingImageView : UIImageView @end
+@implementation WeChatTextReplaceDrawingImageView
+- (void)drawRect:(CGRect)rect {
+    [UIColor.blackColor setFill];
+    UIRectFill(rect);
+}
+@end
+@interface WeChatTextReplaceDisplayingImageView : UIImageView @end
+@implementation WeChatTextReplaceDisplayingImageView
+- (void)displayLayer:(CALayer *)layer { (void)layer; }
+@end
+@interface WeChatTextReplaceLayerDrawingImageView : UIImageView @end
+@implementation WeChatTextReplaceLayerDrawingImageView
+- (void)drawLayer:(CALayer *)layer inContext:(CGContextRef)context {
+    CGContextSetRGBFillColor(context, 0, 0, 0, 1);
+    CGContextFillRect(context, layer.bounds);
+}
+@end
+@interface WeChatTextReplaceTestImageLayer : CALayer @end
+@implementation WeChatTextReplaceTestImageLayer @end
+@interface WeChatTextReplaceCustomLayerImageView : UIImageView @end
+@implementation WeChatTextReplaceCustomLayerImageView
++ (Class)layerClass { return WeChatTextReplaceTestImageLayer.class; }
+@end
 
 // A public-getter-only touch double; geometry and hierarchy still belong to UIKit.
 // This checks delegate dispatch, not HID events or native gesture recognition.
@@ -115,6 +146,164 @@ static void WeChatTextReplaceCase(UIWindow *window, NSString *name, void (^body)
     [WeChatTextReplaceResults addObject:@{@"name": name, @"passed": @(passed), @"detail": detail}];
     NSLog(@"WeChatTextReplace %@ %@ %@", passed ? @"PASS" : @"FAIL", name, detail);
 }
+// These fixtures deliberately use real UIImage objects, never image mocks.
+// An all-clear bitmap must STILL block: this suite does not promise pixel-alpha testing.
+static UIImage *WeChatTextReplaceTinyImage(BOOL transparent) {
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = 1;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(2, 2) format:format];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGContextClearRect(context.CGContext, CGRectMake(0, 0, 2, 2));
+        if (!transparent) {
+            [UIColor.blackColor setFill];
+            [context fillRect:CGRectMake(0, 0, 2, 2)];
+        }
+    }];
+    WeChatTextReplaceRequire(image != nil && image.CGImage != NULL, @"Renderer must produce an actual bitmap");
+    return image;
+}
+static UIView *WeChatTextReplaceImageSearchRoot(UIView *root, BOOL external) {
+    if (!external) return root;
+    UIView *searchRoot = [[UIView alloc] initWithFrame:root.bounds];
+    searchRoot.backgroundColor = UIColor.clearColor;
+    [root addSubview:searchRoot];
+    return searchRoot;
+}
+static UIImageView *WeChatTextReplaceEmptyImageCover(UIView *root, Class cls) {
+    UIImageView *cover = [[cls alloc] initWithFrame:CGRectMake(40, 40, 80, 80)];
+    cover.userInteractionEnabled = NO;
+    [root addSubview:cover];
+    return cover;
+}
+static void WeChatTextReplaceExpectAtPoint(UIView *searchRoot, UIView *root, CGPoint point, UILabel *expected) {
+    CGPoint windowPoint = [root convertPoint:point toView:root.window];
+    UILabel *actual = wechattextreplace_findTextLabelInView(searchRoot, windowPoint);
+    WeChatTextReplaceRequire(actual == expected,
+        [NSString stringWithFormat:@"Point %@ expected %@, got %@", NSStringFromCGPoint(point), expected, actual]);
+}
+static void WeChatTextReplaceExpectImageCover(UIView *root, UIView *searchRoot, UILabel *label, BOOL blocks) {
+    if (searchRoot != root) {
+        UIView *hit = [root hitTest:CGPointMake(60, 60) withEvent:nil];
+        WeChatTextReplaceRequire(hit == searchRoot, @"External noninteractive image must be outside the UIKit hit subtree");
+    }
+    WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(60, 60), blocks ? nil : label);
+    // Starting at the label also exercises foreground siblings outside the search root.
+    WeChatTextReplaceExpectAtPoint(label, root, CGPointMake(60, 60), blocks ? nil : label);
+}
+static void WeChatTextReplaceRunImageGeometryTests(UIWindow *window) {
+    for (NSNumber *externalNumber in @[@NO, @YES]) {
+        BOOL external = externalNumber.boolValue;
+        NSString *scope = external ? @"external" : @"same_subtree";
+        for (NSString *mode in @[@"default", @"clear_backgrounds", @"empty_arrays"]) {
+            WeChatTextReplaceCase(window, [NSString stringWithFormat:@"empty_image_%@_%@", scope, mode], ^(UIView *root) {
+                UIView *searchRoot = WeChatTextReplaceImageSearchRoot(root, external);
+                UILabel *label = WeChatTextReplaceLabel(searchRoot, CGRectMake(20, 40, 240, 80));
+                UIImageView *cover = WeChatTextReplaceEmptyImageCover(root, UIImageView.class);
+                if ([mode isEqual:@"clear_backgrounds"]) {
+                    cover.backgroundColor = UIColor.clearColor;
+                    cover.layer.backgroundColor = UIColor.clearColor.CGColor;
+                }
+                if ([mode isEqual:@"empty_arrays"]) {
+                    cover.animationImages = @[];
+                    cover.highlightedAnimationImages = @[];
+                }
+                WeChatTextReplaceRequire(object_getClass(cover) == UIImageView.class &&
+                    object_getClass(cover.layer) == CALayer.class, @"Empty fixture must use exact UIKit classes");
+                WeChatTextReplaceRequire(cover.image == nil && cover.highlightedImage == nil &&
+                    cover.animationImages.count == 0 && cover.highlightedAnimationImages.count == 0 &&
+                    cover.layer.contents == nil && cover.layer.sublayers.count == 0 &&
+                    cover.layer.animationKeys.count == 0, @"Empty fixture must have no rendering payload");
+                WeChatTextReplaceExpectImageCover(root, searchRoot, label, NO);
+            });
+        }
+        NSArray<NSString *> *blockingModes = @[@"image", @"transparent_bitmap", @"highlighted_image",
+            @"animation_images", @"highlighted_animation_images", @"black_background", @"translucent_background",
+            @"layer_background", @"border", @"shadow", @"layer_contents", @"sublayer", @"layer_animation",
+            @"unknown_subclass", @"drawRect_override", @"displayLayer_override", @"drawLayer_override", @"custom_layer"];
+        for (NSString *mode in blockingModes) {
+            WeChatTextReplaceCase(window, [NSString stringWithFormat:@"image_blocks_%@_%@", scope, mode], ^(UIView *root) {
+                UIView *searchRoot = WeChatTextReplaceImageSearchRoot(root, external);
+                UILabel *label = WeChatTextReplaceLabel(searchRoot, CGRectMake(20, 40, 240, 80));
+                Class cls = UIImageView.class;
+                if ([mode isEqual:@"unknown_subclass"]) cls = WeChatTextReplaceUnknownImageView.class;
+                if ([mode isEqual:@"drawRect_override"]) cls = WeChatTextReplaceDrawingImageView.class;
+                if ([mode isEqual:@"displayLayer_override"]) cls = WeChatTextReplaceDisplayingImageView.class;
+                if ([mode isEqual:@"drawLayer_override"]) cls = WeChatTextReplaceLayerDrawingImageView.class;
+                if ([mode isEqual:@"custom_layer"]) cls = WeChatTextReplaceCustomLayerImageView.class;
+                UIImageView *cover = WeChatTextReplaceEmptyImageCover(root, cls);
+                if ([mode isEqual:@"image"] || [mode isEqual:@"transparent_bitmap"])
+                    cover.image = WeChatTextReplaceTinyImage([mode isEqual:@"transparent_bitmap"]);
+                if ([mode isEqual:@"highlighted_image"]) cover.highlightedImage = WeChatTextReplaceTinyImage(NO);
+                if ([mode isEqual:@"animation_images"]) cover.animationImages = @[WeChatTextReplaceTinyImage(NO)];
+                if ([mode isEqual:@"highlighted_animation_images"]) cover.highlightedAnimationImages = @[WeChatTextReplaceTinyImage(NO)];
+                // No startAnimating / highlighted=YES: payload existence alone must fail closed.
+                if ([mode isEqual:@"black_background"]) cover.backgroundColor = UIColor.blackColor;
+                if ([mode isEqual:@"translucent_background"]) cover.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.25];
+                if ([mode isEqual:@"layer_background"]) cover.layer.backgroundColor = UIColor.blackColor.CGColor;
+                if ([mode isEqual:@"border"]) {
+                    cover.layer.borderWidth = 2;
+                    cover.layer.borderColor = UIColor.blackColor.CGColor;
+                }
+                if ([mode isEqual:@"shadow"]) {
+                    cover.layer.shadowOpacity = 0.5;
+                    cover.layer.shadowColor = UIColor.blackColor.CGColor;
+                    cover.layer.shadowRadius = 3;
+                    cover.layer.shadowPath = [UIBezierPath bezierPathWithRect:cover.bounds].CGPath;
+                }
+                if ([mode isEqual:@"layer_contents"]) cover.layer.contents = (__bridge id)WeChatTextReplaceTinyImage(NO).CGImage;
+                if ([mode isEqual:@"sublayer"]) {
+                    CALayer *layer = [CALayer layer];
+                    layer.frame = cover.bounds;
+                    layer.backgroundColor = UIColor.blackColor.CGColor;
+                    [cover.layer addSublayer:layer];
+                }
+                if ([mode isEqual:@"layer_animation"]) {
+                    CABasicAnimation *animation = [CABasicAnimation animationWithKeyPath:@"opacity"];
+                    animation.fromValue = @1;
+                    animation.toValue = @0.8;
+                    animation.duration = 60;
+                    animation.removedOnCompletion = NO;
+                    [cover.layer addAnimation:animation forKey:@"wechattextreplace_fixture"];
+                    WeChatTextReplaceRequire(cover.layer.animationKeys.count > 0, @"Animation fixture must be installed");
+                }
+                WeChatTextReplaceExpectImageCover(root, searchRoot, label, YES);
+            });
+        }
+        for (NSString *mode in @[@"hidden", @"zero_alpha"]) {
+            WeChatTextReplaceCase(window, [NSString stringWithFormat:@"real_image_invisible_%@_%@", scope, mode], ^(UIView *root) {
+                UIView *searchRoot = WeChatTextReplaceImageSearchRoot(root, external);
+                UILabel *label = WeChatTextReplaceLabel(searchRoot, CGRectMake(20, 40, 240, 80));
+                UIImageView *cover = WeChatTextReplaceEmptyImageCover(root, UIImageView.class);
+                cover.image = WeChatTextReplaceTinyImage(NO);
+                if ([mode isEqual:@"hidden"]) cover.hidden = YES;
+                if ([mode isEqual:@"zero_alpha"]) cover.alpha = 0;
+                WeChatTextReplaceExpectImageCover(root, searchRoot, label, NO);
+            });
+        }
+        for (NSNumber *hasImage in @[@NO, @YES]) {
+            WeChatTextReplaceCase(window, [NSString stringWithFormat:@"image_geometry_%@_%@", scope,
+                hasImage.boolValue ? @"bitmap" : @"empty"], ^(UIView *root) {
+                UIView *searchRoot = WeChatTextReplaceImageSearchRoot(root, external);
+                UILabel *label = WeChatTextReplaceLabel(searchRoot, CGRectMake(20, 40, 240, 80));
+                UIImageView *cover = WeChatTextReplaceEmptyImageCover(root, UIImageView.class);
+                if (hasImage.boolValue) cover.image = WeChatTextReplaceTinyImage(NO);
+                // Same hierarchy, distinct points; repeat the first point to catch stale/cached verdicts.
+                WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(60, 60), hasImage.boolValue ? nil : label);
+                WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(180, 60), label);
+                WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(300, 200), nil);
+                WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(60, 60), hasImage.boolValue ? nil : label);
+                // Conversion must use actual bounds/transform, not a stale frame in root coordinates.
+                cover.bounds = CGRectMake(10, 15, 80, 80);
+                cover.transform = CGAffineTransformMakeTranslation(100, 0);
+                WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(60, 60), label);
+                WeChatTextReplaceExpectAtPoint(searchRoot, root, CGPointMake(180, 60), hasImage.boolValue ? nil : label);
+                WeChatTextReplaceExpectAtPoint(label, root, CGPointMake(180, 60), hasImage.boolValue ? nil : label);
+            });
+        }
+    }
+}
+
 static void WeChatTextReplaceRunTests(UIWindow *window) {
     WeChatTextReplaceResults = [NSMutableArray array];
     WeChatTextReplaceCase(window, @"plain_multiline", ^(UIView *root) {
@@ -258,6 +447,7 @@ static void WeChatTextReplaceRunTests(UIWindow *window) {
             } @finally { [window removeGestureRecognizer:gesture]; }
         });
     }
+    WeChatTextReplaceRunImageGeometryTests(window);
     NSUInteger failed = 0;
     NSMutableString *text = [NSMutableString string];
     for (NSDictionary *result in WeChatTextReplaceResults) {

@@ -109,14 +109,14 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
 }
 
 - (void)wechattextreplace_recordLongPressDiagnosticStage:(NSString *)stage {
-    if (stage.length == 0 || stage.length > 64) return;
+    if (stage.length == 0 || stage.length > 224) return;
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     @synchronized (self) {
         id stored = [defaults objectForKey:wechattextreplace_longPressDiagnosticDefaultsKey];
         NSMutableArray<NSString *> *stages = [stored isKindOfClass:NSArray.class]
             ? [stored mutableCopy] : [NSMutableArray array];
         [stages addObject:[NSString stringWithFormat:@"%.3f %@", NSDate.date.timeIntervalSince1970, stage]];
-        if (stages.count > 32) [stages removeObjectsInRange:NSMakeRange(0, stages.count - 32)];
+        if (stages.count > 96) [stages removeObjectsInRange:NSMakeRange(0, stages.count - 96)];
         [defaults setObject:[stages copy] forKey:wechattextreplace_longPressDiagnosticDefaultsKey];
     }
 }
@@ -126,7 +126,7 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
     if (![stored isKindOfClass:NSArray.class]) return @[];
     NSMutableArray<NSString *> *stages = [NSMutableArray array];
     for (id item in stored) {
-        if ([item isKindOfClass:NSString.class] && [item length] <= 96) [stages addObject:item];
+        if ([item isKindOfClass:NSString.class] && [item length] <= 256) [stages addObject:item];
     }
     return [stages copy];
 }
