@@ -281,6 +281,12 @@ static BOOL wechattextreplace_storeCommit(int root, NSData *index, BOOL *durable
     if (![root isKindOfClass:NSURL.class] || !root.isFileURL || root.host.length ||
         root.query.length || root.fragment.length) return nil;
     NSString *path = root.path;
+    // NSURL's isDirectory:YES canonicalizes file URLs with a trailing slash.
+    // Remove only terminal separators; interior empty, dot and dot-dot components
+    // are still rejected below without resolving any caller-controlled symlink.
+    while (path.length > 1 && [path hasSuffix:@"/"]) {
+        path = [path substringToIndex:path.length - 1];
+    }
     if (!path.length || ![path hasPrefix:@"/"] || path.length >= PATH_MAX ||
         [path rangeOfString:[NSString stringWithFormat:@"%C", (unichar)0]].location != NSNotFound) return nil;
     NSArray *parts = [path componentsSeparatedByString:@"/"];
