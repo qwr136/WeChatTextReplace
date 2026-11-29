@@ -21,6 +21,7 @@ static BOOL wechattextreplace_storeTrySave(WeChatTextReplaceMediaStore *store, N
     return ok;
 }
 
+static NSURL *wechattextreplace_storeChild(NSURL *root, NSString *name) {
     return [root URLByAppendingPathComponent:name];
 }
 
