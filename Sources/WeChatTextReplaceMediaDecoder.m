@@ -354,8 +354,8 @@ static WeChatTextReplaceDecodedMedia *wechattextreplace_decodeOwned(NSData *data
                        [type isEqualToString:@"public.heic"] || [type isEqualToString:@"public.heif"];
         if (!allowed) {
             CFRelease(source);
-            wechattextreplace_fail(error, WeChatTextReplaceMediaDecoderErrorUnsupportedType,
-                                   @"仅支持静态 PNG/JPEG/HEIC/HEIF 和 GIF 动画。");
+            wechattextreplace_fail(error, WeChatTextReplaceMediaDecoderErrorMalformedData,
+                                   @"图片数据签名无效，已在调用 ImageIO 前拒绝。");
             return nil;
         }
         size_t bytesPerPixel = (isGIF || [type isEqualToString:@"public.jpeg"]) ? 4 : 8;
