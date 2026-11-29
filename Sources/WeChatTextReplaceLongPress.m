@@ -30,6 +30,26 @@ static NSString *wechattextreplace_longPressClassCode(id object) {
         [[NSCharacterSet alphanumericCharacterSet] invertedSet]] componentsJoinedByString:@""];
 }
 
+static void wechattextreplace_traceViewTree(UIView *view, CGPoint windowPoint, NSUInteger depth, NSUInteger *budget) {
+    if (view == nil || budget == NULL || *budget == 0 || depth > 12 || view.hidden || view.alpha < 0.01) return;
+    *budget -= 1;
+    NSString *classCode = wechattextreplace_longPressClassCode(view);
+    wechattextreplace_longPressDiagnostic([@"tree_" stringByAppendingString:classCode]);
+    if ([view isKindOfClass:UILabel.class]) {
+        UILabel *label = (UILabel *)view;
+        NSString *text = label.attributedText != nil ? label.attributedText.string : label.text;
+        CGPoint point = [label convertPoint:windowPoint fromView:label.window];
+        if (text.length == 0) wechattextreplace_longPressDiagnostic([@"label_empty_" stringByAppendingString:classCode]);
+        else if (![label pointInside:point withEvent:nil]) wechattextreplace_longPressDiagnostic([@"label_outside_" stringByAppendingString:classCode]);
+        else if (text.length > 256) wechattextreplace_longPressDiagnostic([@"label_too_long_" stringByAppendingString:classCode]);
+        else wechattextreplace_longPressDiagnostic([@"label_eligible_" stringByAppendingString:classCode]);
+    }
+    for (UIView *child in view.subviews.reverseObjectEnumerator) {
+        wechattextreplace_traceViewTree(child, windowPoint, depth + 1, budget);
+        if (*budget == 0) break;
+    }
+}
+
 @interface WeChatTextReplaceLongPressDelegate : NSObject <UIGestureRecognizerDelegate>
 - (void)wechattextreplace_handleLongPress:(UILongPressGestureRecognizer *)recognizer;
 @end
@@ -199,6 +219,8 @@ static UIViewController *wechattextreplace_longPressPresenter(UIView *view, UIWi
         wechattextreplace_longPressExcludedResponderChain(label)) {
         NSString *stage = [NSString stringWithFormat:@"miss_touch_%@", wechattextreplace_longPressClassCode(touch.view)];
         wechattextreplace_longPressDiagnostic(stage);
+        NSUInteger budget = 20;
+        wechattextreplace_traceViewTree(touch.view, point, 0, &budget);
         return NO;
     }
     wechattextreplace_longPressDiagnostic(@"touch_text_candidate");
