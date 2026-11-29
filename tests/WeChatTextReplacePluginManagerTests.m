@@ -26,7 +26,7 @@ static BOOL wechattextreplace_testMethodMatches(Method method, const char *retur
 - (void)registerControllerWithTitle:(NSString *)title version:(NSString *)version controller:(NSString *)controller;
 @end
 
-@interface WeChatTextReplaceEditorController : NSObject
+@interface WeChatTextReplaceSettingsController : NSObject
 @end
 
 static NSUInteger wechattextreplace_testRegistrationCount;
@@ -34,7 +34,7 @@ static NSString *wechattextreplace_testTitle;
 static NSString *wechattextreplace_testVersion;
 static NSString *wechattextreplace_testController;
 
-@implementation WeChatTextReplaceEditorController
+@implementation WeChatTextReplaceSettingsController
 @end
 
 @implementation WCPluginsMgr
@@ -74,12 +74,12 @@ int main(void) {
         }
         if (!wechattextreplace_registerPluginControllerNow()) {
             fprintf(stderr, "registration failed: manager=%p editor=%p\\n",
-                    NSClassFromString(@"WCPluginsMgr"), NSClassFromString(@"WeChatTextReplaceEditorController"));
+                    NSClassFromString(@"WCPluginsMgr"), NSClassFromString(@"WeChatTextReplaceSettingsController"));
             return 1;
         }
         if (![wechattextreplace_testTitle isEqualToString:@"微信文字替换"] ||
-            ![wechattextreplace_testVersion isEqualToString:@"0.5"] ||
-            ![wechattextreplace_testController isEqualToString:@"WeChatTextReplaceEditorController"] ||
+            ![wechattextreplace_testVersion isEqualToString:@"0.6"] ||
+            ![wechattextreplace_testController isEqualToString:@"WeChatTextReplaceSettingsController"] ||
             wechattextreplace_testRegistrationCount != 1) {
             fputs("FAIL: manager registration metadata mismatch\n", stderr);
             return 1;

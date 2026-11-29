@@ -25,7 +25,8 @@ MAX_FILE_SIZE = 128 * 1024 * 1024
 APPLE_DEPENDENCIES = {"/usr/lib/libSystem.B.dylib", "/usr/lib/libobjc.A.dylib"} | {
     f"/System/Library/Frameworks/{name}.framework/{name}"
     for name in ("Foundation", "CoreFoundation", "UIKit", "CoreGraphics", "QuartzCore",
-                 "Security", "CoreText", "ImageIO", "Accelerate", "AudioToolbox",
+                 "Security", "CoreText", "ImageIO", "PhotosUI", "UniformTypeIdentifiers",
+                 "Accelerate", "AudioToolbox",
                  "AVFoundation", "CFNetwork", "CoreMedia", "CoreVideo", "Metal", "VideoToolbox")
 }
 

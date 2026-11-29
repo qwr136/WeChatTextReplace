@@ -199,7 +199,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
         controller.presentedViewController != nil) {
         return;
     }
-    [WeChatTextReplaceEditorController wechattextreplace_presentQuickAddRuleFrom:controller];
+    [WeChatTextReplaceRulesController wechattextreplace_presentQuickAddRuleFrom:controller];
 }
 
 @end

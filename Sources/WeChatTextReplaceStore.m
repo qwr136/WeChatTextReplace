@@ -1,6 +1,8 @@
 #import "WeChatTextReplaceStore.h"
 #import <dispatch/dispatch.h>
 
+NSNotificationName const WeChatTextReplaceMediaEnabledDidChangeNotification = @"com.minis.wechattextreplace.media-enabled-changed";
+static NSString * const wechattextreplace_mediaEnabledDefaultsKey = @"com.minis.wechattextreplace.media-enabled";
 static NSString * const wechattextreplace_rulesDefaultsKey = @"com.minis.wechattextreplace.rules";
 static NSString * const wechattextreplace_quickAddEnabledDefaultsKey = @"com.minis.wechattextreplace.quick-add-enabled";
 static NSUInteger const wechattextreplace_maximumRuleCount = 100;
@@ -98,6 +100,23 @@ static NSUInteger const wechattextreplace_maximumTermLength = 256;
 
 - (void)wechattextreplace_setQuickAddEnabled:(BOOL)enabled {
     [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:wechattextreplace_quickAddEnabledDefaultsKey];
+}
+
+- (BOOL)wechattextreplace_mediaEnabled {
+    id value = [[NSUserDefaults standardUserDefaults] objectForKey:wechattextreplace_mediaEnabledDefaultsKey];
+    return [value isKindOfClass:NSNumber.class] && [value boolValue];
+}
+
+- (void)wechattextreplace_setMediaEnabled:(BOOL)enabled {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self wechattextreplace_setMediaEnabled:enabled]; });
+        return;
+    }
+    BOOL previous = [self wechattextreplace_mediaEnabled];
+    [[NSUserDefaults standardUserDefaults] setBool:enabled forKey:wechattextreplace_mediaEnabledDefaultsKey];
+    if (previous != enabled) {
+        [[NSNotificationCenter defaultCenter] postNotificationName:WeChatTextReplaceMediaEnabledDidChangeNotification object:self];
+    }
 }
 
 @end

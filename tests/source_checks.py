@@ -31,8 +31,10 @@ def check_builder(project, name, domain, minimum, sdk):
         require(values.get(key) == value, 'builder %s differs from manifest' % key)
     inputs = values.get('SOURCE_FILES')
     required_sources = ('Sources/' + name + 'Rules.m', 'Sources/' + name + 'Store.m',
-                       'Sources/' + name + 'Editor.m', 'Sources/' + name + 'Hooks.m',
-                       'Sources/' + name + 'PluginManager.m')
+                       'Sources/' + name + 'Editor.m', 'Sources/' + name + 'Settings.m',
+                       'Sources/' + name + 'Hooks.m', 'Sources/' + name + 'PluginManager.m',
+                       'Sources/' + name + 'MediaDecoder.m', 'Sources/' + name + 'MediaStore.m',
+                       'Sources/' + name + 'MediaOverlay.m', 'Sources/' + name + 'MediaHooks.m')
     require(isinstance(inputs, (tuple, list)) and entry in inputs, 'builder lacks compileable named entry source')
     require(all(path in inputs for path in required_sources), 'builder omits a required rule, store, editor, hook or manager source')
     for path in inputs:
@@ -50,13 +52,34 @@ def check_builder(project, name, domain, minimum, sdk):
         "run(sys.executable, 'scripts/toolchain.py', 'verify', '--output', 'reports/local-toolchain.json')",
         "run('/usr/bin/xcrun', '--sdk', 'iphoneos', 'clang', '-target', TARGET, '-isysroot', str(sdk), "
         "'-dynamiclib', '-fobjc-arc', '-Oz', '-fvisibility=hidden', '-Wall', '-Wextra', "
-        "'-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', *SOURCE_FILES, '-o', str(staged))",
+        "'-install_name', '@loader_path/' + output.name, '-framework', 'Foundation', '-framework', 'UIKit', "
+        "'-framework', 'ImageIO', '-framework', 'CoreGraphics', '-framework', 'PhotosUI', "
+        "'-framework', 'UniformTypeIdentifiers', '-framework', 'QuartzCore', *SOURCE_FILES, '-o', str(staged))",
         "run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', '--identifier', IDENTIFIER, str(staged))",
         "run('/usr/bin/codesign', '--verify', '--strict', str(staged))",
         "run(sys.executable, 'tests/verify_dylib.py', '--project', '.', str(staged))",
     )
     require([ast.dump(call) for call in calls] == [ast.dump(ast.parse(text, mode='eval').body) for text in expected],
             'builder must verify before clang, compile the locked SDK/TARGET with Apple-only flags, then sign and verify')
+    require([ast.dump(call) for call in calls] == [ast.dump(ast.parse(text, mode='eval').body) for text in expected],
+            'builder must verify before clang, compile the locked SDK/TARGET with Apple-only flags, then sign and verify')
+    workflow = project / '.github/workflows/build.yml'
+    if workflow.is_file():
+        text = '\n'.join(line for line in workflow.read_text(encoding='utf-8').splitlines()
+                           if not line.lstrip().startswith('#'))
+        require('run: sh tests/run_media_decoder_tests.sh' in text and
+                'run: sh tests/run_media_store_tests.sh' in text,
+                'Actions must run media decoder and safe storage native tests')
+        require(re.search(r"(?m)^\s*contents:\s*read\s*$", text) and not re.search(
+            r"(?im)\baction-gh-release@|\bcontents:\s*['\"]?write\b|\bgh\s+release\b|\bgit\s+push\b|^\s+publish\s*:", text),
+            'TrollFools workflow may upload artifacts but not create releases')
+    checks = (
+        r'(?m)^\s*contents:\s*write\s*$',
+        r'(?im)^\s*publish:\s*',
+        r'(?im)^\s*permissions:\s*\n(?:[^\n]*\n)*?\s+contents:\s*write\s*$',
+    )
+    require(not any(re.search(pattern, text) for pattern in checks),
+            'TrollFools workflow must keep read-only permissions and must not create releases')
     sdk_assignment = [node for node in ast.walk(builder) if isinstance(node, ast.Assign) and
                       any(isinstance(target, ast.Name) and target.id == 'sdk' for target in node.targets)]
     require(len(sdk_assignment) == 1 and ast.dump(sdk_assignment[0].value) ==
@@ -119,7 +142,7 @@ def check_plugin_manager_registration(project, name):
                   'UIApplicationDidBecomeActiveNotification', 'method_copyArgumentType'):
         require(token in code, 'plugin-manager registration contract is missing: ' + token)
     require('wechattextreplace_displayName = @"微信文字替换"' in code and
-            'wechattextreplace_version = @"0.5"' in code,
+            'wechattextreplace_version = @"0.6"' in code,
             'plugin-manager entry title/version differs from manifest')
     require('wechattextreplace_managerMethodMatches(sharedMethod, @encode(id), sharedArguments, 2)' in code and
             'wechattextreplace_managerMethodMatches(registerMethod, @encode(void), registerArguments, 5)' in code and
@@ -133,22 +156,69 @@ def check_double_tap_quick_add(project, name):
     hooks = strip_comments((project / ('Sources/' + name + 'Hooks.m')).read_text(encoding='utf-8'))
     entry = strip_comments((project / ('Sources/' + name + 'Entry.m')).read_text(encoding='utf-8'))
     editor = strip_comments((project / ('Sources/' + name + 'Editor.m')).read_text(encoding='utf-8'))
-    for token in ('recognizer.numberOfTapsRequired = 2', 'recognizer.cancelsTouchesInView = NO',
-                  'shouldRecognizeSimultaneouslyWithGestureRecognizer:',
-                  'shouldReceiveTouch:', 'UIWindowDidBecomeVisibleNotification',
-                  'UIApplicationDidBecomeActiveNotification', 'connectedScenes',
-                  'wechattextreplace_presentQuickAddRuleFrom:controller'):
+    settings = strip_comments((project / ('Sources/' + name + 'Settings.m')).read_text(encoding='utf-8'))
+    require('recognizer.numberOfTapsRequired = 2' in hooks and
+            'recognizer.cancelsTouchesInView = NO' in hooks,
+            'double-tap must be installed without cancelling WeChat touches')
+    for token in ('shouldRecognizeSimultaneouslyWithGestureRecognizer:', 'shouldReceiveTouch:',
+                  'UIWindowDidBecomeVisibleNotification', 'UIApplicationDidBecomeActiveNotification',
+                  'connectedScenes', 'wechattextreplace_presentQuickAddRuleFrom:controller'):
         require(token in hooks, 'global double-tap contract missing: ' + token)
-    require('wechattextreplace_installDoubleTapGestures();' in entry,
-            'entry does not install the global double-tap recognizer')
-    require('wechattextreplace_isInternalView(touch.view)' in hooks,
-            'double-tap recognizer must ignore plugin-owned editor views')
+    require('wechattextreplace_installDoubleTapGestures();' in entry and
+            'wechattextreplace_isInternalView(touch.view)' in hooks,
+            'global double-tap startup or plugin UI filter is missing')
     require('+ (void)wechattextreplace_presentQuickAddRuleFrom:' in editor and
-            '@"添加词句规则"' in editor and '@"原词"' in editor and '@"替换词（可留空删除命中词）"' in editor,
+            '@"添加词句规则"' in editor and '@"原词"' in editor and
+            '@"替换词（可留空删除命中词）"' in editor,
             'double-tap quick-add form is incomplete')
     require('wechattextreplace_saveRules:updated' in editor and
             not re.search(r'(?i)sqlite|NSPersistent|CMessageMgr|sendMessage', editor),
             'quick-add must only update plugin rules, not chat storage or sending')
+
+
+def check_media_replace_contract(project, name):
+    hooks = strip_comments((project / ('Sources/' + name + 'MediaHooks.m')).read_text(encoding='utf-8'))
+    settings = strip_comments((project / ('Sources/' + name + 'Settings.m')).read_text(encoding='utf-8'))
+    store = strip_comments((project / ('Sources/' + name + 'MediaStore.m')).read_text(encoding='utf-8'))
+    decoder = strip_comments((project / ('Sources/' + name + 'MediaDecoder.m')).read_text(encoding='utf-8'))
+    required = (
+        ('微信基类菜单最终过滤点', 'filteredMenuItems:'),
+        ('普通图片消息 cell', 'ImageMessageCellView'),
+        ('GIF表情消息 cell', 'EmoticonMessageCellView'),
+        ('图片视图容器', 'm_imageView'),
+        ('动图视图容器', 'm_emoticonView'),
+        ('系统相册 picker', 'PHPickerViewController'),
+        ('完整原始图片文件读取', 'loadFileRepresentationForTypeIdentifier:'),
+        ('消息 key 绑定和复用校验', 'm_uiMesLocalID'),
+        ('选图原始 bytes 保存', 'wechattextreplace_saveData:mediaData forKey:messageKey error:&saveError'),
+        ('本地映射数据回读', 'wechattextreplace_dataForKey:messageKey'),
+        ('图片独立启用状态', 'wechattextreplace_mediaEnabled'),
+        ('开关关闭时清除 view overlay', 'wechattextreplace_clearMediaOverlay(cell)'),
+        ('显示 overlay 不抢消息交互', 'userInteractionEnabled = NO'),
+        ('真正过滤微信原菜单后追加 Replace', 'wechattextreplace_appendReplacementMenuItem(filtered,'),
+    )
+    for label, token in required:
+        if label == '显示 overlay 不抢消息交互':
+            overlay = strip_comments((project / ('Sources/' + name + 'MediaOverlay.m')).read_text(encoding='utf-8'))
+            require(token in overlay, 'media replacement contract missing (%s): %s' % (label, token))
+        else:
+            require(token in hooks, 'media replacement contract missing (%s): %s' % (label, token))
+    require('wechattextreplace_setMediaEnabled:sender.isOn' in settings and
+            'wechattextreplace_mediaEnabled' in settings,
+            'settings homepage lacks independent media switch')
+    require('m_nsFromUsr' in hooks and 'm_nsToUsr' in hooks,
+            'mapping key must isolate sender and recipient')
+    require('CC_SHA256' in store and 'O_NOFOLLOW' in store and 'O_EXCL' in store and
+            'wechattextreplace_decodeData:' in store,
+            'media file mapping must be local, hashed, no-follow and validated')
+    for token in ('WeChatTextReplaceMediaMaximumFrames', 'WeChatTextReplaceMediaMaximumDecodedBytes',
+                  'WeChatTextReplaceMediaMaximumInputBytes'):
+        require(token in decoder, 'media decoder safety bound missing: ' + token)
+    require(not re.search(r'(?i)sqlite|CMessageMgr|sendMessage|m_nsContent', hooks + store),
+            'media replacement must not write chat database or send payload')
+    entry = strip_comments((project / ('Sources/' + name + 'Entry.m')).read_text(encoding='utf-8'))
+    require('wechattextreplace_installMediaHooks();' in entry,
+            'entry does not install guarded media menu hook')
 
 
 def check_project(project, meta):
@@ -183,7 +253,10 @@ def check_project(project, meta):
         require(isinstance(sdk, str) and re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?', sdk), 'invalid manifest SDK version')
         for path in ('tweak.json', 'toolchain-lock.json', 'build.sh', 'tests/run_tests.py', 'tests/verify_dylib.py',
                      'tests/WeChatTextReplaceRulesTests.m', 'tests/WeChatTextReplacePluginManagerTests.m',
-                     'tests/WeChatTextReplacePluginManagerMissingTests.m', 'tests/run_rules_tests.sh',
+                     'tests/WeChatTextReplacePluginManagerMissingTests.m',
+                     'tests/WeChatTextReplaceMediaDecoderTests.m', 'tests/WeChatTextReplaceMediaStoreTests.m',
+                     'tests/run_rules_tests.sh', 'tests/run_plugin_manager_tests.sh',
+                     'tests/run_media_decoder_tests.sh', 'tests/run_media_store_tests.sh',
                      'tests/test_feature_contracts.py'):
             require((project / path).is_file(), 'required project file missing: ' + path)
         for path in ('control', 'Makefile', name + 'Build.mk', name + '.plist', name + 'Prefs', 'Hooks', 'layout'):
@@ -197,14 +270,17 @@ def check_project(project, meta):
         check_hook_abi(project, name)
         check_plugin_manager_registration(project, name)
         check_double_tap_quick_add(project, name)
+        check_media_replace_contract(project, name)
         workflow = project / '.github/workflows/build.yml'
         enabled = meta.get('github_actions')
         require(isinstance(enabled, bool) and workflow.is_file() == enabled, 'workflow presence differs from manifest')
         if enabled:
             text = '\n'.join(line for line in workflow.read_text(encoding='utf-8').splitlines()
                              if not line.lstrip().startswith('#'))
-            require('sh tests/run_rules_tests.sh' in text and 'sh tests/run_plugin_manager_tests.sh' in text,
-                    'Actions must run rules and plugin-manager runtime tests')
+            require(all(token in text for token in ('sh tests/run_rules_tests.sh',
+                    'sh tests/run_plugin_manager_tests.sh', 'sh tests/run_media_decoder_tests.sh',
+                    'sh tests/run_media_store_tests.sh')),
+                    'Actions must run rules, plugin-manager and media safety tests')
             require(re.search(r'(?m)^\s*contents:\s*read\s*$', text) and not re.search(
                 r'(?im)\baction-gh-release@|\bcontents:\s*["\']?write\b|\bgh\s+release\b|\bgit\s+push\b|^\s+publish\s*:', text),
                 'TrollFools workflow may upload artifacts but not create releases')

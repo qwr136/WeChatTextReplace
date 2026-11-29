@@ -19,6 +19,11 @@ STORE_SOURCE = Path('Sources/WeChatTextReplaceStore.m')
 EDITOR_SOURCE = Path('Sources/WeChatTextReplaceEditor.m')
 HOOKS_SOURCE = Path('Sources/WeChatTextReplaceHooks.m')
 PLUGIN_MANAGER_SOURCE = Path('Sources/WeChatTextReplacePluginManager.m')
+SETTINGS_SOURCE = Path('Sources/WeChatTextReplaceSettings.m')
+MEDIA_DECODER_SOURCE = Path('Sources/WeChatTextReplaceMediaDecoder.m')
+MEDIA_STORE_SOURCE = Path('Sources/WeChatTextReplaceMediaStore.m')
+MEDIA_OVERLAY_SOURCE = Path('Sources/WeChatTextReplaceMediaOverlay.m')
+MEDIA_HOOKS_SOURCE = Path('Sources/WeChatTextReplaceMediaHooks.m')
 
 
 class SourceContractTests(unittest.TestCase):
@@ -121,7 +126,11 @@ printf '%s\\n' "$stage" >> order
                              ['--sdk', 'iphoneos', 'clang', '-target', 'arm64-apple-ios15.0',
                               '-isysroot', str(sdk), '-dynamiclib', '-fobjc-arc', '-Oz', '-fvisibility=hidden',
                               '-Wall', '-Wextra', '-install_name', '@loader_path/WeChatTextReplace.dylib',
-                              '-framework', 'Foundation', '-framework', 'UIKit', str(SOURCE), str(RULES_SOURCE),
-                              str(STORE_SOURCE), str(EDITOR_SOURCE), str(HOOKS_SOURCE),
-                              str(PLUGIN_MANAGER_SOURCE), '-o'])
+                              '-framework', 'Foundation', '-framework', 'UIKit', '-framework', 'ImageIO',
+                              '-framework', 'CoreGraphics', '-framework', 'PhotosUI',
+                              '-framework', 'UniformTypeIdentifiers', '-framework', 'QuartzCore',
+                              str(SOURCE), str(RULES_SOURCE), str(STORE_SOURCE), str(EDITOR_SOURCE),
+                              str(SETTINGS_SOURCE), str(HOOKS_SOURCE), str(PLUGIN_MANAGER_SOURCE),
+                              str(MEDIA_DECODER_SOURCE), str(MEDIA_STORE_SOURCE), str(MEDIA_OVERLAY_SOURCE),
+                              str(MEDIA_HOOKS_SOURCE), '-o'])
             self.assertEqual(verify_dylib(artifact, project=root)['architecture'], 'arm64')

@@ -18,6 +18,8 @@ INSTALL_NAME = '@loader_path/WeChatTextReplace.dylib'
 IDENTIFIER = 'com.minis.wechattextreplace'
 LIB_SYSTEM = '/usr/lib/libSystem.B.dylib'
 FOUNDATION = '/System/Library/Frameworks/Foundation.framework/Foundation'
+PHOTOS_UI = '/System/Library/Frameworks/PhotosUI.framework/PhotosUI'
+UNIFORM_TYPE_IDENTIFIERS = '/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers'
 
 
 def dylib_command(opcode, name):
@@ -107,6 +109,13 @@ class VerifyDylibTests(unittest.TestCase):
                 detached = result['signature']['code_directories']
                 self.assertEqual([cd['hash_type'] for cd in detached], [2, 1])
                 self.assertGreater(detached[0]['page_count'], 1)
+
+    def test_approved_photo_picker_system_framework_dependencies(self):
+        dependencies = ((0xC, LIB_SYSTEM), (0xC, FOUNDATION),
+                        (0xC, PHOTOS_UI), (0xC, UNIFORM_TYPE_IDENTIFIERS))
+        result = self.verify(specimen(deps=dependencies))
+        self.assertIn(PHOTOS_UI, result['dependencies'])
+        self.assertIn(UNIFORM_TYPE_IDENTIFIERS, result['dependencies'])
 
     def test_invalid_headers_and_deployment(self):
         good = specimen()
