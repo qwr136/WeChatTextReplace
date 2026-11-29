@@ -8,6 +8,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
 
 static NSUInteger wechattextreplace_storePassed, wechattextreplace_storeFailed;
 #define WeChatTextReplaceStoreRequire(condition) do { if (!(condition)) { \
@@ -57,7 +59,13 @@ static NSString *wechattextreplace_storeTestHash(NSString *key) {
 }
 
 static NSURL *wechattextreplace_storeTestDirectory(NSURL *root) {
-    return wechattextreplace_storeChild(root, @"store");
+    // The test temp root is trusted/created by Foundation; resolve the macOS /var
+    // alias only here. Production store paths remain no-follow and are not resolved.
+    char canonical[PATH_MAX];
+    if (!realpath(root.fileSystemRepresentation, canonical)) return nil;
+    NSString *resolved = [NSString stringWithUTF8String:canonical];
+    if (!resolved) return nil;
+    return wechattextreplace_storeChild([NSURL fileURLWithPath:resolved isDirectory:YES], @"store");
 }
 
 static WeChatTextReplaceMediaStore *wechattextreplace_storeCreate(NSURL *root) {
