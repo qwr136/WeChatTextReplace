@@ -15,7 +15,7 @@ NSTimeInterval WeChatTextReplaceMediaNormalizedGIFDuration(NSTimeInterval value)
     return (!isfinite(value) || value <= 0.0) ? 0.1 : fmax(0.01, value);
 }
 
-static BOOL wechattextreplace_fail(NSError **error, WeChatTextReplaceMediaDecoderError code,
+static BOOL wechattextreplace_fail(NSError * __strong *error, WeChatTextReplaceMediaDecoderError code,
                                    NSString *message) {
     if (error) *error = [NSError errorWithDomain:WeChatTextReplaceMediaDecoderErrorDomain
                                          code:code userInfo:@{NSLocalizedDescriptionKey: message}];
@@ -38,7 +38,7 @@ static size_t wechattextreplace_le16(const uint8_t *p) {
 
 // Parse framing before ImageIO: it must not silently accept a truncated animation
 // as a valid still image, nor silently treat APNG as an ordinary static PNG.
-static BOOL wechattextreplace_checkPNG(NSData *data, NSError **error) {
+static BOOL wechattextreplace_checkPNG(NSData *data, NSError * __strong *error) {
     const uint8_t *p = data.bytes;
     size_t length = data.length, offset = 8;
     BOOL first = YES;
@@ -75,7 +75,7 @@ static BOOL wechattextreplace_skipGIFBlocks(const uint8_t *p, size_t length,
 }
 
 static BOOL wechattextreplace_checkGIF(NSData *data, size_t *frames,
-                                       size_t *width, size_t *height, NSError **error) {
+                                       size_t *width, size_t *height, NSError * __strong *error) {
     const uint8_t *p = data.bytes;
     size_t length = data.length;
     if (length < 13) goto malformed;
@@ -140,7 +140,7 @@ static BOOL wechattextreplace_dimension(id value, size_t *result) {
 }
 
 static BOOL wechattextreplace_frameBudget(size_t width, size_t height, size_t bytesPerPixel,
-                                          size_t *budget, NSError **error) {
+                                          size_t *budget, NSError * __strong *error) {
     size_t sourcePixels = 0, sourceBytes = 0;
     if (!wechattextreplace_multiply(width, height, &sourcePixels) ||
         !wechattextreplace_multiply(sourcePixels, bytesPerPixel, &sourceBytes) ||
@@ -202,7 +202,7 @@ static BOOL wechattextreplace_frameBudget(size_t width, size_t height, size_t by
 
 static WeChatTextReplaceDecodedMedia *wechattextreplace_decodeSource(
     CGImageSourceRef source, BOOL isGIF, size_t parsedFrames, size_t canvasWidth,
-    size_t canvasHeight, size_t bytesPerPixel, NSError **error) {
+    size_t canvasHeight, size_t bytesPerPixel, NSError * __strong *error) {
     size_t count = CGImageSourceGetCount(source);
     if (!count || CGImageSourceGetStatus(source) != kCGImageStatusComplete) {
         wechattextreplace_fail(error, WeChatTextReplaceMediaDecoderErrorMalformedData,
@@ -311,8 +311,7 @@ static WeChatTextReplaceDecodedMedia *wechattextreplace_decodeSource(
         durations:durations totalDuration:totalDuration decodedBytes:decodedBytes];
 }
 
-@implementation WeChatTextReplaceMediaDecoder
-+ (WeChatTextReplaceDecodedMedia *)wechattextreplace_decodeData:(NSData *)data error:(NSError **)error {
+static WeChatTextReplaceDecodedMedia *wechattextreplace_decodeOwned(NSData *data, NSError * __strong *error) {
     if (error) *error = nil;
     if (!data.length) {
         wechattextreplace_fail(error, WeChatTextReplaceMediaDecoderErrorEmptyInput, @"图片数据为空。");
@@ -365,5 +364,18 @@ static WeChatTextReplaceDecodedMedia *wechattextreplace_decodeSource(
         CFRelease(source);
         return result;
     }
+}
+
+@implementation WeChatTextReplaceMediaDecoder
++ (WeChatTextReplaceDecodedMedia *)wechattextreplace_decodeData:(NSData *)data error:(NSError **)error {
+    // Strong variables outlive every decoder/frame autorelease pool. Never publish
+    // an autoreleasing NSError through the caller's out-parameter inside a pool.
+    NSError *ownedError = nil;
+    WeChatTextReplaceDecodedMedia *result = nil;
+    @autoreleasepool {
+        result = wechattextreplace_decodeOwned(data, &ownedError);
+    }
+    if (error) *error = ownedError;
+    return result;
 }
 @end
