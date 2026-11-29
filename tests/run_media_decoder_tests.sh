@@ -9,6 +9,9 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 wechattextreplace_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 wechattextreplace_tmp=$(mktemp -d "${TMPDIR:-/tmp}/wechattextreplace-media.XXXXXX")
+# macOS 15 hosted runners may abort on malformed ImageIO fixtures. Keep the
+# process isolated so a decoder crash is surfaced as a nonzero step, not job loss.
+ulimit -c 0 || true
 trap 'rm -rf "$wechattextreplace_tmp"' EXIT HUP INT TERM
 cd "$wechattextreplace_root"
 /usr/bin/xcrun --sdk macosx clang -fobjc-arc -fblocks -Wall -Wextra -Werror \

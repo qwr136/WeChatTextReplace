@@ -23,6 +23,7 @@ static void wechattextreplace_test(NSString *name, BOOL (^body)(void)) {
     }
     if (ok) wechattextreplace_passed++; else wechattextreplace_failed++;
     printf("%s %s\n", ok ? "PASS" : "FAIL", name.UTF8String);
+    fflush(stdout);
 }
 
 static NSData *wechattextreplace_fixture(NSString *type, size_t width, size_t height,
@@ -149,6 +150,7 @@ static NSArray<NSNumber *> *wechattextreplace_gifCodeOffsets(NSData *gif) {
 }
 
 int main(void) {
+    setvbuf(stdout, NULL, _IONBF, 0);
     @autoreleasepool {
         NSData *png = wechattextreplace_fixture(@"public.png", 32, 16, @[@0]);
         NSData *gif = wechattextreplace_fixture(@"com.compuserve.gif", 24, 12, @[@0.05, @0.20]);
