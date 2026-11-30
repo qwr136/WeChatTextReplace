@@ -183,6 +183,8 @@ __attribute__((objc_runtime_name("MMUIButton")))
 @property(nonatomic, copy) NSString *wechattextreplace_editPopupTitle;
 @property(nonatomic, copy) NSString *wechattextreplace_editPopupSource;
 @property(nonatomic, copy) NSString *wechattextreplace_editPopupReplacement;
+@property(nonatomic, copy) NSArray<NSDictionary<NSString *,NSString *> *> *wechattextreplace_rulesBeforeEdit;
+@property(nonatomic, copy) NSString *wechattextreplace_effectiveDisplayBeforeEdit;
 @end
 @implementation WeChatTextReplaceE2ESceneDelegate
 - (void)wechattextreplace_buttonActivated {
@@ -206,6 +208,11 @@ __attribute__((objc_runtime_name("MMUIButton")))
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
     NSArray *rules = store.wechattextreplace_rules;
     NSString *effectiveDisplay = [WeChatTextReplaceRules wechattextreplace_replacingString:WeChatTextReplaceE2EOriginal rules:rules] ?: WeChatTextReplaceE2EOriginal;
+    if ([self.wechattextreplace_case isEqual:@"replaced_rule_edit"] && self.wechattextreplace_rulesBeforeEdit == nil &&
+        self.wechattextreplace_editPopupTitle == nil) {
+        self.wechattextreplace_rulesBeforeEdit = [rules copy];
+        self.wechattextreplace_effectiveDisplayBeforeEdit = effectiveDisplay;
+    }
     if (self.wechattextreplace_effectiveDisplayStatus != nil) self.wechattextreplace_effectiveDisplayStatus.text = effectiveDisplay;
     for (NSString *stage in store.wechattextreplace_longPressDiagnosticStages)
         if (![self.wechattextreplace_observedStages containsObject:stage]) [self.wechattextreplace_observedStages addObject:stage];
@@ -216,7 +223,8 @@ __attribute__((objc_runtime_name("MMUIButton")))
             @"state": @(gesture.state), @"duration": @(((UILongPressGestureRecognizer *)gesture).minimumPressDuration)}];
     }
     UIViewController *presented = self.window.rootViewController.presentedViewController;
-    if ([presented isKindOfClass:UIAlertController.class] && [presented.title isEqualToString:@"编辑已有词句规则"]) {
+    if ([presented isKindOfClass:UIAlertController.class] && [presented.title isEqualToString:@"编辑已有词句规则"] &&
+        self.wechattextreplace_editPopupTitle == nil) {
         UIAlertController *edit = (UIAlertController *)presented;
         self.wechattextreplace_editPopupTitle = edit.title;
         self.wechattextreplace_editPopupSource = edit.textFields.firstObject.text ?: @"";
@@ -235,8 +243,8 @@ __attribute__((objc_runtime_name("MMUIButton")))
         @"diagnostic_enabled": store.wechattextreplace_longPressDiagnosticEnabled ? @YES : @NO,
         @"diagnostic_transitions": self.wechattextreplace_diagnosticTransitions ?: @[],
         @"hit_view": NSStringFromClass([self.window hitTest:point withEvent:nil].class) ?: @"nil",
-        @"rules_before_edit": @[@{@"source": WeChatTextReplaceE2EOriginal, @"replacement": @"B"}],
-        @"effective_display_before_edit": [self.wechattextreplace_case isEqual:@"replaced_rule_edit"] ? @"B" : @"",
+        @"rules_before_edit": self.wechattextreplace_rulesBeforeEdit ?: @[],
+        @"effective_display_before_edit": self.wechattextreplace_effectiveDisplayBeforeEdit ?: @"",
         @"rules": rules,
         @"rule_count": @(rules.count),
         @"effective_display": effectiveDisplay,
