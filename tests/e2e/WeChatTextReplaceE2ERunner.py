@@ -205,8 +205,8 @@ def verify_trace_closure():
             if mode == 'replaced_rule_edit':
                 rules = report.get('rules')
                 if (type(rules) is not list or len(rules) != 1 or type(rules[0]) is not dict
-                        or rules[0].get('source') != report['source'] or rules[0].get('replacement') != 'C'
-                        or report.get('rule_count') != 1 or report.get('effective_display') != 'C'
+                        or rules[0].get('source') != report['source'] or rules[0].get('replacement') != 'BC'
+                        or report.get('rule_count') != 1 or report.get('effective_display') != 'BC'
                         or report.get('edit_popup_title') != '编辑已有词句规则'
                         or report.get('edit_popup_source') != report['source']
                         or report.get('edit_popup_replacement') != 'B'):
@@ -258,8 +258,8 @@ def verify_trace_closure():
             if mode == 'replaced_rule_edit':
                 rules = report.get('rules')
                 if (type(rules) is not list or len(rules) != 1 or type(rules[0]) is not dict
-                        or rules[0].get('source') != report['source'] or rules[0].get('replacement') != 'C'
-                        or report.get('rule_count') != 1 or report.get('effective_display') != 'C'
+                        or rules[0].get('source') != report['source'] or rules[0].get('replacement') != 'BC'
+                        or report.get('rule_count') != 1 or report.get('effective_display') != 'BC'
                         or report.get('rules_before_edit') != [dict(source=report['source'], replacement='B')]
                         or report.get('edit_popup_title') != '编辑已有词句规则'
                         or report.get('edit_popup_source') != report['source']

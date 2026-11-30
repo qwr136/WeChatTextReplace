@@ -98,11 +98,11 @@ def reports(modes):
                 'candidate_revalidated phase=began', 'candidate_revalidated phase=present',
                 'popup_present_requested', 'lifecycle_reset')]
         data[mode] = dict(role4_short_touch=dict(view_class='UITableViewCellContentView', phase=3, process_id=100, trace_id=100),
-            rules=[dict(source='WeChatTextReplace 原词预填验证', replacement='C')] if mode == 'replaced_rule_edit' else [],
+            rules=[dict(source='WeChatTextReplace 原词预填验证', replacement='BC')] if mode == 'replaced_rule_edit' else [],
             rules_before_edit=[dict(source='WeChatTextReplace 原词预填验证', replacement='B')] if mode in ('replaced_rule_edit', 'replaced_rule_restore') else [],
             effective_display_before_edit='B' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
             rule_count=1 if mode == 'replaced_rule_edit' else 0,
-            effective_display='C' if mode == 'replaced_rule_edit' else ('WeChatTextReplace 原词预填验证' if mode == 'replaced_rule_restore' else ''),
+            effective_display='BC' if mode == 'replaced_rule_edit' else ('WeChatTextReplace 原词预填验证' if mode == 'replaced_rule_restore' else ''),
             edit_popup_title='编辑已有词句规则' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
             edit_popup_source='WeChatTextReplace 原词预填验证' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
             edit_popup_replacement='B' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',

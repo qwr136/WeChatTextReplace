@@ -181,12 +181,11 @@
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:1].value, @"B");
     XCUIElement *replacement = [alert.textFields elementBoundByIndex:1];
-    // The editor should place the caret at the end of the replacement field after presentation.
-    // Do not tap the field here: typeText is the user-visible focus regression.
-    [replacement typeText:[XCUIKeyboardKeyDelete stringByAppendingString:@"C"]];
-    XCTAssertEqualObjects(replacement.value, @"C");
+    XCTAssertTrue(replacement.hittable);
+    [replacement typeText:@"C"];
+    XCTAssertEqualObjects(replacement.value, @"BC");
     [alert.buttons[@"保存"] tap];
-    NSPredicate *updatedDisplay = [NSPredicate predicateWithFormat:@"label == 'C'"];
+    NSPredicate *updatedDisplay = [NSPredicate predicateWithFormat:@"label == 'BC'"];
     XCTNSPredicateExpectation *updated = [[XCTNSPredicateExpectation alloc] initWithPredicate:updatedDisplay object:effective];
     XCTAssertEqual([XCTWaiter waitForExpectations:@[updated] timeout:5], XCTWaiterResultCompleted);
 }
@@ -202,8 +201,8 @@
     XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:1].value, @"B");
-    XCTAssertTrue(self.wechattextreplace_app.buttons[@"WeChatTextReplaceRestoreOriginal"].exists);
-    [self.wechattextreplace_app.buttons[@"WeChatTextReplaceRestoreOriginal"] tap];
+    XCTAssertTrue(alert.buttons[@"恢复原文"].exists);
+    [alert.buttons[@"恢复原文"] tap];
     CFTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 5.0;
     while (self.wechattextreplace_app.alerts.count > 0 && NSProcessInfo.processInfo.systemUptime < deadline)
         [NSThread sleepForTimeInterval:0.1];
