@@ -41,6 +41,18 @@ static char WeChatTextReplaceTestInternalKey;
 + (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter {
     [self wechattextreplace_presentQuickAddRuleFrom:presenter originalText:nil];
 }
++ (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter
+                                     originalText:(NSString *)text
+                                      matchedRule:(NSDictionary<NSString *,NSString *> *)matchedRule {
+    (void)matchedRule;
+    [self wechattextreplace_presentQuickAddRuleFrom:presenter originalText:text];
+}
++ (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter
+                                     originalText:(NSString *)text
+                                     matchedRules:(NSArray<NSDictionary<NSString *,NSString *> *> *)matchedRules {
+    (void)matchedRules;
+    [self wechattextreplace_presentQuickAddRuleFrom:presenter originalText:text];
+}
 + (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter originalText:(NSString *)text {
     (void)presenter; (void)text;
     [NSException raise:@"WeChatTextReplaceUnexpectedEditor" format:@"Search tests must not open the editor"];

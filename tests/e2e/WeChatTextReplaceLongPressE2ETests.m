@@ -168,6 +168,28 @@
     [label pressForDuration:0.60];
     [self wechattextreplace_assertProductionPopup];
 }
+- (void)testWeChatTextReplaceLongPressOnReplacementEditsExistingRuleWithoutCascade {
+    XCUIElement *label = [self wechattextreplace_launch:@"replaced_rule_edit"];
+    XCUIElement *effective = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EEffectiveDisplay"];
+    NSPredicate *initialDisplay = [NSPredicate predicateWithFormat:@"label == 'B'"];
+    XCTNSPredicateExpectation *initial = [[XCTNSPredicateExpectation alloc] initWithPredicate:initialDisplay object:effective];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[initial] timeout:5], XCTWaiterResultCompleted);
+    [label pressForDuration:1.0];
+    XCUIElement *alert = self.wechattextreplace_app.alerts[@"编辑已有词句规则"];
+    XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
+    XCTAssertEqual(alert.textFields.count, 2u);
+    XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
+    XCTAssertEqualObjects([alert.textFields elementBoundByIndex:1].value, @"B");
+    XCUIElement *replacement = [alert.textFields elementBoundByIndex:1];
+    [replacement tap];
+    [replacement typeText:[XCUIKeyboardKeyDelete stringByAppendingString:@"C"]];
+    XCTAssertEqualObjects(replacement.value, @"C");
+    [alert.buttons[@"保存"] tap];
+    NSPredicate *updatedDisplay = [NSPredicate predicateWithFormat:@"label == 'C'"];
+    XCTNSPredicateExpectation *updated = [[XCTNSPredicateExpectation alloc] initWithPredicate:updatedDisplay object:effective];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[updated] timeout:5], XCTWaiterResultCompleted);
+}
+
 - (void)testWeChatTextReplaceExactButtonTitleRolePrefills {
     XCUIElement *button = [self wechattextreplace_launch:@"role_button"];
     XCTAssertTrue(button.hittable);

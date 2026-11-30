@@ -1,6 +1,7 @@
 #import "WeChatTextReplaceEditor.h"
 #import "WeChatTextReplaceHooks.h"
 #import "WeChatTextReplaceStore.h"
+#import "WeChatTextReplaceRules.h"
 #import "WeChatTextReplaceLongPressRecognizer.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -88,7 +89,7 @@ static NSString *wechattextreplace_longPressClassCode(id object) {
 
 static void wechattextreplace_traceEventEnabled(NSUInteger traceID, NSString *event) {
     if (!wechattextreplace_diagnosticsEnabled() || traceID == 0 || event.length == 0) return;
-    NSString *stage = [NSString stringWithFormat:@"84#%lu %@", (unsigned long)traceID, event];
+    NSString *stage = [NSString stringWithFormat:@"85#%lu %@", (unsigned long)traceID, event];
     if (stage.length > 224) stage = [stage substringToIndex:224];
     [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_recordLongPressDiagnosticStage:stage];
 }
@@ -813,6 +814,8 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
         candidate.wechattextreplace_window = touch.window;
         candidate.wechattextreplace_presenter = wechattextreplace_longPressPresenter(label, touch.window);
         candidate.wechattextreplace_text = label.attributedText != nil ? label.attributedText.string : label.text;
+        candidate.wechattextreplace_matchedRules = [WeChatTextReplaceRules wechattextreplace_matchedRulesForString:candidate.wechattextreplace_text
+            rules:[[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_rules]] ?: @[];
         candidate.wechattextreplace_traceID = traceID;
         tracing.wechattextreplace_candidate = candidate;
     }
@@ -892,7 +895,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     candidate.wechattextreplace_requested = YES;
     wechattextreplace_traceEvent(traceID, @"popup_present_requested");
     [WeChatTextReplaceRulesController wechattextreplace_presentQuickAddRuleFrom:presenter
-                                                                   originalText:candidate.wechattextreplace_text];
+                                                                   originalText:candidate.wechattextreplace_text
+                                                                    matchedRules:candidate.wechattextreplace_matchedRules ?: @[]];
 }
 
 @end

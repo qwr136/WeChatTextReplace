@@ -9,7 +9,11 @@ NS_ASSUME_NONNULL_BEGIN
 @interface WeChatTextReplaceRulesController : UITableViewController
 + (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter;
 + (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter
-                                  originalText:(NSString * _Nullable)originalText;
+                                     originalText:(NSString * _Nullable)originalText
+                                      matchedRule:(NSDictionary<NSString *, NSString *> * _Nullable)matchedRule;
++ (void)wechattextreplace_presentQuickAddRuleFrom:(UIViewController *)presenter
+                                     originalText:(NSString * _Nullable)originalText
+                                     matchedRules:(NSArray<NSDictionary<NSString *, NSString *> *> *)matchedRules;
 @end
 
 NS_ASSUME_NONNULL_END

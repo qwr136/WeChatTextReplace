@@ -24,7 +24,7 @@ COMMAND_INDEX = 0
 MODES = ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled', 'drift',
          'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled', 'release_boundary',
          'role_nav', 'role_member', 'role_body', 'diagnostic_off', 'diagnostic_reenabled', 'role_button',
-         'role_wrapped_button')
+         'role_wrapped_button', 'replaced_rule_edit')
 TEST_COUNT = len(MODES)
 
 def remaining():
@@ -138,7 +138,7 @@ def verify_trace_closure():
             raise RuntimeError('Diagnostic-enabled scenarios require recorded production events: ' + mode)
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'84#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'85#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -155,13 +155,22 @@ def verify_trace_closure():
                 if not all('maxDistance=0.00' in line for line in begins):
                     raise RuntimeError('New short-tap movement baseline was not reset')
         elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member',
-                      'diagnostic_reenabled', 'role_button', 'role_wrapped_button'):
+                      'diagnostic_reenabled', 'role_button', 'role_wrapped_button', 'replaced_rule_edit'):
             successes = {key: lines for key, lines in candidates.items()
                          if all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
                          and any('lifecycle_' in line for line in lines)}
             required = 3 if mode in ('drift', 'release_boundary') else 1
             if len(successes) != required:
                 raise RuntimeError('Expected %d same-ID candidate/Began/popup closures for %s, got %d' % (required, mode, len(successes)))
+            if mode == 'replaced_rule_edit':
+                rules = report.get('rules')
+                if (type(rules) is not list or len(rules) != 1 or type(rules[0]) is not dict
+                        or rules[0].get('source') != report['source'] or rules[0].get('replacement') != 'C'
+                        or report.get('rule_count') != 1 or report.get('effective_display') != 'C'
+                        or report.get('edit_popup_title') != '编辑已有词句规则'
+                        or report.get('edit_popup_source') != report['source']
+                        or report.get('edit_popup_replacement') != 'B'):
+                    raise RuntimeError('Rendered replacement long press must edit the original rule in place, not add a chain')
             if mode == 'role_button':
                 if not all(any(line.startswith('role_probe kind=3 root=role_label ') and
                                'attempt=1 first=matched ' in line and 'read=1' in line for line in lines)
@@ -202,6 +211,16 @@ def verify_trace_closure():
                 if not all(any('candidate_revalidated' in line and 'phase=' + phase in line for line in lines)
                            for phase in ('began', 'present')):
                     raise RuntimeError('Successful popup lacks same-ID Began/presentation revalidation: ' + key)
+            if mode == 'replaced_rule_edit':
+                rules = report.get('rules')
+                if (type(rules) is not list or len(rules) != 1 or type(rules[0]) is not dict
+                        or rules[0].get('source') != report['source']
+                        or rules[0].get('replacement') != 'C'
+                        or report.get('rule_count') != 1 or report.get('effective_display') != 'C'
+                        or report.get('edit_popup_title') != '编辑已有词句规则'
+                        or report.get('edit_popup_source') != report['source']
+                        or report.get('edit_popup_replacement') != 'B'):
+                    raise RuntimeError('Long-pressing rendered replacement must update the original rule in place and immediately display the new result')
             if mode == 'release_boundary':
                 if set(successes) != set(candidates):
                     raise RuntimeError('Every near-threshold candidate must present successfully')

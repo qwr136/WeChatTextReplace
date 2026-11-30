@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import "WeChatTextReplaceHooks.h"
 #import "WeChatTextReplaceStore.h"
+#import "WeChatTextReplaceRules.h"
 #import "WeChatTextReplaceLongPressRecognizer.h"
 #import <unistd.h>
 #import <objc/runtime.h>
@@ -178,6 +179,10 @@ __attribute__((objc_runtime_name("MMUIButton")))
 @property(nonatomic, strong) UILabel *wechattextreplace_diagnosticStatus;
 @property(nonatomic) NSUInteger wechattextreplace_buttonActionCount;
 @property(nonatomic, strong) UILabel *wechattextreplace_buttonActionStatus;
+@property(nonatomic, strong) UILabel *wechattextreplace_effectiveDisplayStatus;
+@property(nonatomic, copy) NSString *wechattextreplace_editPopupTitle;
+@property(nonatomic, copy) NSString *wechattextreplace_editPopupSource;
+@property(nonatomic, copy) NSString *wechattextreplace_editPopupReplacement;
 @end
 @implementation WeChatTextReplaceE2ESceneDelegate
 - (void)wechattextreplace_buttonActivated {
@@ -199,6 +204,9 @@ __attribute__((objc_runtime_name("MMUIButton")))
 }
 - (void)wechattextreplace_snapshot {
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
+    NSArray *rules = store.wechattextreplace_rules;
+    NSString *effectiveDisplay = [WeChatTextReplaceRules wechattextreplace_replacingString:WeChatTextReplaceE2EOriginal rules:rules] ?: WeChatTextReplaceE2EOriginal;
+    if (self.wechattextreplace_effectiveDisplayStatus != nil) self.wechattextreplace_effectiveDisplayStatus.text = effectiveDisplay;
     for (NSString *stage in store.wechattextreplace_longPressDiagnosticStages)
         if (![self.wechattextreplace_observedStages containsObject:stage]) [self.wechattextreplace_observedStages addObject:stage];
     NSMutableArray *gestures = [NSMutableArray array];
@@ -208,6 +216,12 @@ __attribute__((objc_runtime_name("MMUIButton")))
             @"state": @(gesture.state), @"duration": @(((UILongPressGestureRecognizer *)gesture).minimumPressDuration)}];
     }
     UIViewController *presented = self.window.rootViewController.presentedViewController;
+    if ([presented isKindOfClass:UIAlertController.class] && [presented.title isEqualToString:@"编辑已有规则"]) {
+        UIAlertController *edit = (UIAlertController *)presented;
+        self.wechattextreplace_editPopupTitle = edit.title;
+        self.wechattextreplace_editPopupSource = edit.textFields.firstObject.text ?: @"";
+        self.wechattextreplace_editPopupReplacement = edit.textFields.lastObject.text ?: @"";
+    }
     NSString *prefill = @"";
     if ([presented isKindOfClass:UIAlertController.class])
         prefill = ((UIAlertController *)presented).textFields.firstObject.text ?: @"";
@@ -221,6 +235,12 @@ __attribute__((objc_runtime_name("MMUIButton")))
         @"diagnostic_enabled": store.wechattextreplace_longPressDiagnosticEnabled ? @YES : @NO,
         @"diagnostic_transitions": self.wechattextreplace_diagnosticTransitions ?: @[],
         @"hit_view": NSStringFromClass([self.window hitTest:point withEvent:nil].class) ?: @"nil",
+        @"rules": rules,
+        @"rule_count": @(rules.count),
+        @"effective_display": effectiveDisplay,
+        @"edit_popup_title": self.wechattextreplace_editPopupTitle ?: @"",
+        @"edit_popup_source": self.wechattextreplace_editPopupSource ?: @"",
+        @"edit_popup_replacement": self.wechattextreplace_editPopupReplacement ?: @"",
         @"presented_class": presented ? NSStringFromClass(presented.class) : @"",
         @"presented_title": presented.title ?: @"", @"prefill": prefill,
         @"process_id": @(getpid()), @"mutations": self.wechattextreplace_mutations ?: @[],
@@ -265,6 +285,12 @@ __attribute__((objc_runtime_name("MMUIButton")))
     diagnosticStatus.accessibilityIdentifier = @"WeChatTextReplaceE2EDiagnosticStatus";
     self.wechattextreplace_diagnosticStatus = diagnosticStatus;
     if ([self.wechattextreplace_case hasPrefix:@"diagnostic_"]) [controller.view addSubview:diagnosticStatus];
+    if ([self.wechattextreplace_case isEqual:@"replaced_rule_edit"]) {
+        UILabel *effective = [[UILabel alloc] initWithFrame:CGRectMake(24, 390, self.window.bounds.size.width - 48, 40)];
+        effective.accessibilityIdentifier = @"WeChatTextReplaceE2EEffectiveDisplay";
+        self.wechattextreplace_effectiveDisplayStatus = effective;
+        [controller.view addSubview:effective];
+    }
     [self wechattextreplace_recordDiagnosticState];
     if ([self.wechattextreplace_case isEqual:@"diagnostic_reenabled"]) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -438,9 +464,11 @@ __attribute__((objc_runtime_name("MMUIButton")))
     // Dedicated host bundle: reset only its own defaults; diagnostic files survive launches.
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
-    [store wechattextreplace_saveRules:@[]];
-    [store wechattextreplace_setQuickAddEnabled:NO];
     NSString *mode = NSProcessInfo.processInfo.environment[@"WECHATTEXTREPLACE_E2E_CASE"];
+    NSArray *seedRules = [mode isEqual:@"replaced_rule_edit"]
+        ? @[@{@"source": WeChatTextReplaceE2EOriginal, @"replacement": @"B"}] : @[];
+    [store wechattextreplace_saveRules:seedRules];
+    [store wechattextreplace_setQuickAddEnabled:NO];
     BOOL enabled = ![mode isEqual:@"disabled"];
     [store wechattextreplace_setLongPressAddEnabled:enabled];
     // Every pre-existing case explicitly opts in; production defaults stay OFF.

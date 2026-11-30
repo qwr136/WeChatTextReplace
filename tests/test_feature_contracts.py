@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.84"', manager)
+        self.assertIn('wechattextreplace_version = @"0.85"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -120,6 +120,13 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertIn('return [value isKindOfClass:NSNumber.class] && [value boolValue];', store)
         self.assertIn('field.text = originalText;', editor)
         self.assertIn('wechattextreplace_presentQuickAddRuleFrom:presenter', long_press)
+        self.assertIn('wechattextreplace_matchedRulesForString:candidate.wechattextreplace_text', long_press)
+        self.assertIn('matchedRules:candidate.wechattextreplace_matchedRules', long_press)
+        self.assertIn('wechattextreplace_presentExistingRuleEditor', editor)
+        self.assertIn('wechattextreplace_ruleIndex(updated, expectedSource, expectedReplacement)', editor)
+        self.assertIn('不会新增替换链', editor)
+        self.assertIn('wechattextreplace_matchedRulesForString', (ROOT / 'Sources/WeChatTextReplaceRules.m').read_text())
+        self.assertIn('wechattextreplace_presentExistingRuleEditor', editor)
         self.assertNotIn('wechattextreplace_presentQuickAddRuleFrom:controller', long_press)
         self.assertFalse(any((ROOT / 'Sources' / name).exists() for name in (
             'WeChatTextReplaceMediaHooks.m', 'WeChatTextReplaceMediaStore.m',
@@ -251,7 +258,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.84"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.85"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -281,7 +288,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.84')
+        self.assertEqual(manifest['version'], '0.85')
 
 
 if __name__ == '__main__':

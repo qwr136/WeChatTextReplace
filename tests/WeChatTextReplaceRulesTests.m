@@ -50,6 +50,21 @@ int main(void) {
                                   wechattextreplace_testRule(@"B", @"C")];
         WTR_ASSERT([[WeChatTextReplaceRules wechattextreplace_replacingString:@"A" rules:nonCascading]
                     isEqualToString:@"B"], "replacement output is not rematched");
+        NSArray *derivedOnce = [WeChatTextReplaceRules wechattextreplace_matchedRulesForString:@"A" rules:nonCascading];
+        WTR_ASSERT(derivedOnce.count == 1 && [derivedOnce[0][@"source"] isEqualToString:@"A"] &&
+                   [derivedOnce[0][@"replacement"] isEqualToString:@"B"], "provenance uses only the rule matched on original input");
+        NSArray *repeatedSource = [WeChatTextReplaceRules wechattextreplace_matchedRulesForString:@"A A" rules:nonCascading];
+        WTR_ASSERT(repeatedSource.count == 1 && [repeatedSource[0][@"source"] isEqualToString:@"A"],
+                   "repeated instances identify one unique editable rule");
+        NSArray *multipleSources = [WeChatTextReplaceRules wechattextreplace_matchedRulesForString:@"A B" rules:nonCascading];
+        WTR_ASSERT(multipleSources.count == 2 && [multipleSources[0][@"source"] isEqualToString:@"A"] &&
+                   [multipleSources[1][@"source"] isEqualToString:@"B"], "multiple effective rules remain explicitly ambiguous");
+        NSArray *effectiveOverlap = [WeChatTextReplaceRules wechattextreplace_matchedRulesForString:@"ABC" rules:@[
+            wechattextreplace_testRule(@"A", @"x"), wechattextreplace_testRule(@"AB", @"y"), wechattextreplace_testRule(@"B", @"z")]];
+        WTR_ASSERT(effectiveOverlap.count == 1 && [effectiveOverlap[0][@"source"] isEqualToString:@"AB"],
+                   "provenance respects longest non-overlapping winning match");
+        WTR_ASSERT([WeChatTextReplaceRules wechattextreplace_matchedRulesForString:@"none" rules:nonCascading].count == 0,
+                   "unmatched original does not claim an edit source");
         WTR_ASSERT([[WeChatTextReplaceRules wechattextreplace_replacingString:@"Ab" rules:@[
                     wechattextreplace_testRule(@"ab", @"X")]] isEqualToString:@"Ab"], "literal case-sensitive match");
         WTR_ASSERT([[WeChatTextReplaceRules wechattextreplace_replacingString:@"abc" rules:@[

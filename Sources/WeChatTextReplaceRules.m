@@ -42,8 +42,9 @@ static NSArray<NSDictionary<NSString *, id> *> *wechattextreplace_matches(NSStri
         }
 
         if (bestSource != nil) {
-            [matches addObject:@{@"range": [NSValue valueWithRange:NSMakeRange(cursor, bestLength)],
-                                 @"replacement": bestReplacement}];
+            [matches addObject:@{ @"range": [NSValue valueWithRange:NSMakeRange(cursor, bestLength)],
+                                  WeChatTextReplaceRuleSourceKey: bestSource,
+                                  WeChatTextReplaceRuleReplacementKey: bestReplacement }];
             cursor += bestLength;
         } else {
             NSRange composedRange = [input rangeOfComposedCharacterSequenceAtIndex:cursor];
@@ -54,6 +55,22 @@ static NSArray<NSDictionary<NSString *, id> *> *wechattextreplace_matches(NSStri
 }
 
 @implementation WeChatTextReplaceRules
+
++ (NSArray<NSDictionary<NSString *, NSString *> *> *)wechattextreplace_matchedRulesForString:(NSString *)input
+                                                                                         rules:(NSArray<NSDictionary<NSString *, id> *> *)rules {
+    if (input.length == 0 || rules.count == 0) return @[];
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *result = [NSMutableArray array];
+    NSMutableSet<NSString *> *seenSources = [NSMutableSet set];
+    for (NSDictionary<NSString *, id> *match in wechattextreplace_matches(input, rules)) {
+        NSString *source = match[WeChatTextReplaceRuleSourceKey];
+        NSString *replacement = match[WeChatTextReplaceRuleReplacementKey];
+        if (source.length == 0 || replacement == nil || [seenSources containsObject:source]) continue;
+        [seenSources addObject:source];
+        [result addObject:@{WeChatTextReplaceRuleSourceKey: source,
+                            WeChatTextReplaceRuleReplacementKey: replacement}];
+    }
+    return [result copy];
+}
 
 + (NSString *)wechattextreplace_replacingString:(NSString *)input
                                            rules:(NSArray<NSDictionary<NSString *, id> *> *)rules {

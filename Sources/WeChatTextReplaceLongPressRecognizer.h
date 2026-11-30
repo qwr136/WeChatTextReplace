@@ -13,6 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) UIWindow *wechattextreplace_window;
 @property (nonatomic, weak, nullable) UIViewController *wechattextreplace_presenter;
 @property (nonatomic, copy) NSString *wechattextreplace_text;
+@property (nonatomic, copy) NSArray<NSDictionary<NSString *, NSString *> *> *wechattextreplace_matchedRules;
 @property (nonatomic) NSUInteger wechattextreplace_traceID;
 @property (nonatomic) BOOL wechattextreplace_requested;
 @property (nonatomic) NSUInteger wechattextreplace_roleKind;
