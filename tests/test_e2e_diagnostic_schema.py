@@ -44,7 +44,7 @@ def reports(modes):
                     if mode == 'drift':
                         events += ['candidate_revalidated phase=began drift=1',
                                    'candidate_revalidated phase=present drift=1']
-                stages += ['0.000 86#%d %s' % (index, event) for event in events]
+                stages += ['0.000 87#%d %s' % (index, event) for event in events]
             if mode == 'drift' or mode.startswith('late_'):
                 control = mode == 'late_control'
                 mutations.append(dict(press_index=index, delay_seconds=0.125,
@@ -69,31 +69,31 @@ def reports(modes):
                       'diagnostic_reenabled', 'role_button'):
             for index in range(1, count + 1):
                 if mode in ('diagnostic_reenabled', 'role_button'):
-                    stages += ['0.000 86#%d %s' % (index, event) for event in
+                    stages += ['0.000 87#%d %s' % (index, event) for event in
                                ('gesture_began', 'popup_present_requested', 'lifecycle_reset')]
-                stages += ['0.000 86#%d candidate_revalidated phase=%s' % (index, phase)
+                stages += ['0.000 87#%d candidate_revalidated phase=%s' % (index, phase)
                            for phase in ('began', 'present')]
                 if mode == 'role_button':
-                    stages += ['0.000 86#%d candidate_role kind=3' % index,
-                               '0.000 86#%d role_probe kind=3 root=role_label touch=UIButton attempt=1 first=matched b=UIButton t=UILabel read=1 barrier=nil' % index]
+                    stages += ['0.000 87#%d candidate_role kind=3' % index,
+                               '0.000 87#%d role_probe kind=3 root=role_label touch=UIButton attempt=1 first=matched b=UIButton t=UILabel read=1 barrier=nil' % index]
         if mode == 'role_button':
-            stages += ['0.000 86#100 %s' % event for event in
+            stages += ['0.000 87#100 %s' % event for event in
                        ('touch_text_candidate', 'lifecycle_terminal state=failed', 'lifecycle_reset')]
         if mode == 'role_wrapped_button':
-            stages += ['0.000 86#1 %s' % event for event in (
+            stages += ['0.000 87#1 %s' % event for event in (
                 'gesture_began', 'popup_present_requested', 'lifecycle_reset', 'candidate_role kind=4 owner=MMUIButton',
                 *('candidate_revalidated phase=%s root=UITableViewCellConte hit=UITableViewCellConte drift=0' % phase
                   for phase in ('should_begin', 'began', 'present')))]
-            stages += ['0.000 86#100 %s' % event for event in (
+            stages += ['0.000 87#100 %s' % event for event in (
                 'touch_text_candidate', 'candidate_role kind=4 owner=MMUIButton',
                 'lifecycle_terminal state=failed', 'lifecycle_reset')]
         if mode == 'replaced_rule_edit':
-            stages = ['0.000 86#1 %s' % event for event in (
+            stages = ['0.000 87#1 %s' % event for event in (
                 'touch_text_candidate', 'candidate_role kind=0', 'gesture_began',
                 'candidate_revalidated phase=began', 'candidate_revalidated phase=present',
                 'popup_present_requested', 'lifecycle_reset')]
         if mode == 'replaced_rule_restore':
-            stages = ['0.000 86#1 %s' % event for event in (
+            stages = ['0.000 87#1 %s' % event for event in (
                 'touch_text_candidate', 'candidate_role kind=0', 'gesture_began',
                 'candidate_revalidated phase=began', 'candidate_revalidated phase=present',
                 'popup_present_requested', 'lifecycle_reset')]
@@ -199,7 +199,7 @@ class E2EDiagnosticSchemaTests(unittest.TestCase):
                         check()
             data = reports(modes)
             data['drift']['diagnostic_stages'] = [line for line in data['drift']['diagnostic_stages']
-                if '86#3 popup_present_requested' not in line]
+                if '87#3 popup_present_requested' not in line]
             write_reports(output, data)
             with self.assertRaises(RuntimeError):
                 check()

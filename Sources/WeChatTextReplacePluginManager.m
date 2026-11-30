@@ -7,7 +7,7 @@
 static NSString * const wechattextreplace_managerClassName = @"WCPluginsMgr";
 static NSString * const wechattextreplace_editorClassName = @"WeChatTextReplaceSettingsController";
 static NSString * const wechattextreplace_displayName = @"微信文字替换";
-static NSString * const wechattextreplace_version = @"0.86";
+static NSString * const wechattextreplace_version = @"0.87";
 static BOOL wechattextreplace_managerRegistrationComplete = NO;
 static NSUInteger wechattextreplace_managerRegistrationAttempts = 0;
 static dispatch_once_t wechattextreplace_managerObserverOnce;

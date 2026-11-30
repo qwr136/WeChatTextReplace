@@ -181,7 +181,8 @@
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:1].value, @"B");
     XCUIElement *replacement = [alert.textFields elementBoundByIndex:1];
-    [replacement tap];
+    // The editor should place the caret at the end of the replacement field after presentation.
+    // Do not tap the field here: typeText is the user-visible focus regression.
     [replacement typeText:[XCUIKeyboardKeyDelete stringByAppendingString:@"C"]];
     XCTAssertEqualObjects(replacement.value, @"C");
     [alert.buttons[@"保存"] tap];

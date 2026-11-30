@@ -89,7 +89,7 @@ static NSString *wechattextreplace_longPressClassCode(id object) {
 
 static void wechattextreplace_traceEventEnabled(NSUInteger traceID, NSString *event) {
     if (!wechattextreplace_diagnosticsEnabled() || traceID == 0 || event.length == 0) return;
-    NSString *stage = [NSString stringWithFormat:@"86#%lu %@", (unsigned long)traceID, event];
+    NSString *stage = [NSString stringWithFormat:@"87#%lu %@", (unsigned long)traceID, event];
     if (stage.length > 224) stage = [stage substringToIndex:224];
     [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_recordLongPressDiagnosticStage:stage];
 }
