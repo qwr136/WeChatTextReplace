@@ -5,6 +5,7 @@
 #import <objc/runtime.h>
 // This standalone test translation unit imports production implementations only once.
 #import "../Sources/WeChatTextReplaceLongPressRecognizer.m"
+#import "../Sources/WeChatTextReplaceRules.m"
 #import "../Sources/WeChatTextReplaceLongPress.m"
 
 NSNotificationName const WeChatTextReplaceLongPressAddEnabledDidChangeNotification =
