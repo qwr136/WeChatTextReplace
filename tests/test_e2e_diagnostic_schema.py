@@ -140,6 +140,19 @@ class E2EDiagnosticSchemaTests(unittest.TestCase):
                          and any(isinstance(target, ast.Name) and target.id == 'MODES' for target in node.targets))
         self.assertEqual(len(ast.literal_eval(mode_node)), 21)
 
+    def test_host_reports_are_cleared_per_mode_before_snapshot(self):
+        host = (ROOT / 'tests/e2e/WeChatTextReplaceE2EHost.m').read_text()
+        start = host.index('- (void)scene:(UIScene *)scene willConnectToSession:')
+        body = host[start:host.index('WeChatTextReplaceE2EReady', start)]
+        self.assertIn('WeChatTextReplaceE2E-%@.json', body)
+        self.assertIn('removeItemAtURL:', body)
+        collect = RUNNER.read_text()
+        collect = collect[collect.index('def collect_diagnostics():'):collect.index('def verify_trace_closure():')]
+        self.assertIn('while time.monotonic() < deadline', collect)
+        self.assertIn('budget=min(18.0', collect)
+        self.assertNotIn('st_mtime', collect)
+        self.assertIn('expected <= copied', collect)
+
     def test_host_comparison_flags_are_explicit_json_booleans(self):
         host = (ROOT / 'tests/e2e/WeChatTextReplaceE2EHost.m').read_text()
         for key in ('touch_still_original', 'hit_is_overlay', 'label_attached'):

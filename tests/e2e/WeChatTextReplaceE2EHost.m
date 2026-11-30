@@ -275,6 +275,13 @@ __attribute__((objc_runtime_name("MMUIButton")))
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     (void)session; (void)options;
     self.wechattextreplace_case = NSProcessInfo.processInfo.environment[@"WECHATTEXTREPLACE_E2E_CASE"] ?: @"plain";
+    // Remove only this case's old report. Device clock may differ from the Mac runner,
+    // so the verifier uses fresh-file presence rather than comparing cross-machine mtimes.
+    NSURL *documentsURL = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    if (documentsURL != nil) {
+        NSString *filename = [NSString stringWithFormat:@"WeChatTextReplaceE2E-%@.json", self.wechattextreplace_case];
+        [NSFileManager.defaultManager removeItemAtURL:[documentsURL URLByAppendingPathComponent:filename] error:nil];
+    }
     self.wechattextreplace_mutations = [NSMutableArray array];
     self.wechattextreplace_observedStages = [NSMutableArray array];
     self.wechattextreplace_releaseEvents = [NSMutableArray array];

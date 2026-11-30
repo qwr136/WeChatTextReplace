@@ -202,8 +202,12 @@
     XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
     XCTAssertEqualObjects([alert.textFields elementBoundByIndex:1].value, @"B");
-    XCTAssertTrue(alert.buttons[@"恢复原文"].exists);
-    [alert.buttons[@"恢复原文"] tap];
+    XCTAssertTrue(self.wechattextreplace_app.buttons[@"WeChatTextReplaceRestoreOriginal"].exists);
+    [self.wechattextreplace_app.buttons[@"WeChatTextReplaceRestoreOriginal"] tap];
+    CFTimeInterval deadline = NSProcessInfo.processInfo.systemUptime + 5.0;
+    while (self.wechattextreplace_app.alerts.count > 0 && NSProcessInfo.processInfo.systemUptime < deadline)
+        [NSThread sleepForTimeInterval:0.1];
+    XCTAssertEqual(self.wechattextreplace_app.alerts.count, 0u);
     NSPredicate *restored = [NSPredicate predicateWithFormat:@"label == %@", @"WeChatTextReplace 原词预填验证"];
     XCTNSPredicateExpectation *restoredDisplay = [[XCTNSPredicateExpectation alloc] initWithPredicate:restored object:effective];
     XCTAssertEqual([XCTWaiter waitForExpectations:@[restoredDisplay] timeout:5], XCTWaiterResultCompleted);

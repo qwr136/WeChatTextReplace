@@ -84,22 +84,49 @@ def run(*args, budget=None):
 def collect_diagnostics():
     if not UDID or remaining() < 2:
         return False
-    try:
-        container = Path(run('xcrun', 'simctl', 'get_app_container', UDID, BUNDLE, 'data', budget=min(8, remaining())).strip())
-        destination = OUT / 'WeChatTextReplace-host-diagnostics'
-        destination.mkdir(exist_ok=True)
-        copied = set()
-        for path in (container / 'Documents').glob('WeChatTextReplaceE2E-*.json'):
-            if path.stat().st_mtime < START_WALL - 2:
-                continue
-            shutil.copy2(path, destination / path.name)
-            copied.add(path.name)
-        expected = {'WeChatTextReplaceE2E-' + mode + '.json' for mode in MODES}
-        return expected <= copied
-    except Exception as error:
-        LOG.write('Diagnostic collection failed: ' + str(error) + '\n')
+    destination = OUT / 'WeChatTextReplace-host-diagnostics'
+    destination.mkdir(exist_ok=True)
+    documents = None
+    deadline = time.monotonic() + min(45.0, max(0.0, remaining() - 2.0))
+    last_error = None
+    while time.monotonic() < deadline and remaining() > 2:
+        try:
+            raw = run('xcrun', 'simctl', 'get_app_container', UDID, BUNDLE, 'data',
+                      budget=min(18.0, remaining() - 2.0)).strip()
+            candidate = Path(raw) / 'Documents'
+            if candidate.is_dir():
+                documents = candidate
+                break
+            last_error = 'app Documents directory not present yet'
+        except Exception as error:
+            last_error = str(error)
+        time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
+    expected = {'WeChatTextReplaceE2E-' + mode + '.json' for mode in MODES}
+    if documents is None:
+        LOG.write('Diagnostic collection failed to locate host Documents: ' + str(last_error) + '\n')
         LOG.flush()
         return False
+
+    copied = set()
+    while time.monotonic() < deadline and remaining() > 2:
+        for name in expected - copied:
+            path = documents / name
+            try:
+                if path.is_file():
+                    # Each host launch deletes its prior case report before writing a fresh snapshot.
+                    # Simulator device and macOS runner clocks can differ; mtimes are not evidence of freshness.
+                    shutil.copy2(path, destination / name)
+                    copied.add(name)
+            except OSError as error:
+                last_error = str(error)
+        if expected <= copied:
+            return True
+        time.sleep(min(0.5, max(0.0, deadline - time.monotonic())))
+
+    LOG.write('Diagnostic collection incomplete; missing=' + ','.join(sorted(expected - copied)) +
+              '; last_error=' + str(last_error) + '\n')
+    LOG.flush()
+    return False
 
 def verify_trace_closure():
     if not collect_diagnostics():
