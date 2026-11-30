@@ -217,6 +217,8 @@ def verify_trace_closure():
                         or rules[0].get('source') != report['source']
                         or rules[0].get('replacement') != 'C'
                         or report.get('rule_count') != 1 or report.get('effective_display') != 'C'
+                        or report.get('rules_before_edit') != [dict(source=report['source'], replacement='B')]
+                        or report.get('effective_display_before_edit') != 'B'
                         or report.get('edit_popup_title') != '编辑已有词句规则'
                         or report.get('edit_popup_source') != report['source']
                         or report.get('edit_popup_replacement') != 'B'):

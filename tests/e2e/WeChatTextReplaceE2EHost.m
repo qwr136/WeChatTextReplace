@@ -216,7 +216,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
             @"state": @(gesture.state), @"duration": @(((UILongPressGestureRecognizer *)gesture).minimumPressDuration)}];
     }
     UIViewController *presented = self.window.rootViewController.presentedViewController;
-    if ([presented isKindOfClass:UIAlertController.class] && [presented.title isEqualToString:@"编辑已有规则"]) {
+    if ([presented isKindOfClass:UIAlertController.class] && [presented.title isEqualToString:@"编辑已有词句规则"]) {
         UIAlertController *edit = (UIAlertController *)presented;
         self.wechattextreplace_editPopupTitle = edit.title;
         self.wechattextreplace_editPopupSource = edit.textFields.firstObject.text ?: @"";
@@ -235,6 +235,8 @@ __attribute__((objc_runtime_name("MMUIButton")))
         @"diagnostic_enabled": store.wechattextreplace_longPressDiagnosticEnabled ? @YES : @NO,
         @"diagnostic_transitions": self.wechattextreplace_diagnosticTransitions ?: @[],
         @"hit_view": NSStringFromClass([self.window hitTest:point withEvent:nil].class) ?: @"nil",
+        @"rules_before_edit": [dict(source: WeChatTextReplaceE2EOriginal, replacement: @"B")],
+        @"effective_display_before_edit": [self.wechattextreplace_case isEqual:@"replaced_rule_edit"] ? @"B" : @"",
         @"rules": rules,
         @"rule_count": @(rules.count),
         @"effective_display": effectiveDisplay,
