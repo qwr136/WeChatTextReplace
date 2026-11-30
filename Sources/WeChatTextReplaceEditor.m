@@ -31,6 +31,23 @@ static void wechattextreplace_presentExistingRuleEditor(UIViewController *presen
     }];
     __weak UIAlertController *weakAlert = alert;
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"恢复原文" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
+        UIAlertController *strongAlert = weakAlert;
+        if (strongAlert == nil) return;
+        WeChatTextReplaceStore *store = WeChatTextReplaceStore.wechattextreplace_sharedStore;
+        NSMutableArray<NSDictionary<NSString *,NSString *> *> *updated = [store.wechattextreplace_rules mutableCopy];
+        NSInteger index = wechattextreplace_ruleIndex(updated, expectedSource, expectedReplacement);
+        if (index == NSNotFound) {
+            strongAlert.message = @"原规则已变化或删除，请取消后重新长按。";
+            return;
+        }
+        [updated removeObjectAtIndex:(NSUInteger)index];
+        if (![store wechattextreplace_saveRules:updated]) {
+            strongAlert.message = @"无法恢复原文；原规则未删除。";
+            return;
+        }
+        wechattextreplace_refreshVisibleLabels();
+    }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         UIAlertController *strongAlert = weakAlert;
         if (strongAlert == nil) return;

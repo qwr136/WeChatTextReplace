@@ -190,6 +190,24 @@
     XCTAssertEqual([XCTWaiter waitForExpectations:@[updated] timeout:5], XCTWaiterResultCompleted);
 }
 
+- (void)testWeChatTextReplaceLongPressEditorCanRestoreOriginalWithoutSettingsPage {
+    XCUIElement *label = [self wechattextreplace_launch:@"replaced_rule_restore"];
+    XCUIElement *effective = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EEffectiveDisplay"];
+    NSPredicate *replaced = [NSPredicate predicateWithFormat:@"label == 'B'"];
+    XCTNSPredicateExpectation *initial = [[XCTNSPredicateExpectation alloc] initWithPredicate:replaced object:effective];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[initial] timeout:5], XCTWaiterResultCompleted);
+    [label pressForDuration:1.0];
+    XCUIElement *alert = self.wechattextreplace_app.alerts[@"编辑已有词句规则"];
+    XCTAssertTrue([alert waitForExistenceWithTimeout:5]);
+    XCTAssertEqualObjects([alert.textFields elementBoundByIndex:0].value, @"WeChatTextReplace 原词预填验证");
+    XCTAssertEqualObjects([alert.textFields elementBoundByIndex:1].value, @"B");
+    XCTAssertTrue(alert.buttons[@"恢复原文"].exists);
+    [alert.buttons[@"恢复原文"] tap];
+    NSPredicate *restored = [NSPredicate predicateWithFormat:@"label == %@", @"WeChatTextReplace 原词预填验证"];
+    XCTNSPredicateExpectation *restoredDisplay = [[XCTNSPredicateExpectation alloc] initWithPredicate:restored object:effective];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[restoredDisplay] timeout:5], XCTWaiterResultCompleted);
+}
+
 - (void)testWeChatTextReplaceExactButtonTitleRolePrefills {
     XCUIElement *button = [self wechattextreplace_launch:@"role_button"];
     XCTAssertTrue(button.hittable);

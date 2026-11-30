@@ -24,7 +24,7 @@ COMMAND_INDEX = 0
 MODES = ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled', 'drift',
          'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled', 'release_boundary',
          'role_nav', 'role_member', 'role_body', 'diagnostic_off', 'diagnostic_reenabled', 'role_button',
-         'role_wrapped_button', 'replaced_rule_edit')
+         'role_wrapped_button', 'replaced_rule_edit', 'replaced_rule_restore')
 TEST_COUNT = len(MODES)
 
 def remaining():
@@ -151,7 +151,7 @@ def verify_trace_closure():
             raise RuntimeError('Diagnostic-enabled scenarios require recorded production events: ' + mode)
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'85#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'86#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -168,7 +168,7 @@ def verify_trace_closure():
                 if not all('maxDistance=0.00' in line for line in begins):
                     raise RuntimeError('New short-tap movement baseline was not reset')
         elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member',
-                      'diagnostic_reenabled', 'role_button', 'role_wrapped_button', 'replaced_rule_edit'):
+                      'diagnostic_reenabled', 'role_button', 'role_wrapped_button', 'replaced_rule_edit', 'replaced_rule_restore'):
             successes = {key: lines for key, lines in candidates.items()
                          if all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
                          and any('lifecycle_' in line for line in lines)}
@@ -227,15 +227,24 @@ def verify_trace_closure():
             if mode == 'replaced_rule_edit':
                 rules = report.get('rules')
                 if (type(rules) is not list or len(rules) != 1 or type(rules[0]) is not dict
-                        or rules[0].get('source') != report['source']
-                        or rules[0].get('replacement') != 'C'
+                        or rules[0].get('source') != report['source'] or rules[0].get('replacement') != 'C'
                         or report.get('rule_count') != 1 or report.get('effective_display') != 'C'
                         or report.get('rules_before_edit') != [dict(source=report['source'], replacement='B')]
                         or report.get('effective_display_before_edit') != 'B'
                         or report.get('edit_popup_title') != '编辑已有词句规则'
                         or report.get('edit_popup_source') != report['source']
                         or report.get('edit_popup_replacement') != 'B'):
-                    raise RuntimeError('Long-pressing rendered replacement must update the original rule in place and immediately display the new result')
+                    raise RuntimeError('Long-pressing rendered replacement must edit the original rule in place and immediately display the new result')
+            elif mode == 'replaced_rule_restore':
+                if (report.get('rules_before_edit') != [dict(source=report['source'], replacement='B')]
+                        or report.get('effective_display_before_edit') != 'B'
+                        or report.get('rules') != [] or report.get('rule_count') != 0
+                        or report.get('effective_display') != report['source']
+                        or report.get('edit_popup_title') != '编辑已有词句规则'
+                        or report.get('edit_popup_source') != report['source']
+                        or report.get('edit_popup_replacement') != 'B'
+                        or '恢复原文' not in report.get('edit_popup_actions', [])):
+                    raise RuntimeError('Restore action must remove only the original mapping and immediately redisplay raw source')
             if mode == 'release_boundary':
                 if set(successes) != set(candidates):
                     raise RuntimeError('Every near-threshold candidate must present successfully')

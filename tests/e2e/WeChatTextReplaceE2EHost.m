@@ -183,6 +183,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
 @property(nonatomic, copy) NSString *wechattextreplace_editPopupTitle;
 @property(nonatomic, copy) NSString *wechattextreplace_editPopupSource;
 @property(nonatomic, copy) NSString *wechattextreplace_editPopupReplacement;
+@property(nonatomic, copy) NSArray<NSString *> *wechattextreplace_editPopupActions;
 @property(nonatomic, copy) NSArray<NSDictionary<NSString *,NSString *> *> *wechattextreplace_rulesBeforeEdit;
 @property(nonatomic, copy) NSString *wechattextreplace_effectiveDisplayBeforeEdit;
 @end
@@ -208,7 +209,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
     NSArray *rules = store.wechattextreplace_rules;
     NSString *effectiveDisplay = [WeChatTextReplaceRules wechattextreplace_replacingString:WeChatTextReplaceE2EOriginal rules:rules] ?: WeChatTextReplaceE2EOriginal;
-    if ([self.wechattextreplace_case isEqual:@"replaced_rule_edit"] && self.wechattextreplace_rulesBeforeEdit == nil &&
+    if ([self.wechattextreplace_case hasPrefix:@"replaced_rule_"] && self.wechattextreplace_rulesBeforeEdit == nil &&
         self.wechattextreplace_editPopupTitle == nil) {
         self.wechattextreplace_rulesBeforeEdit = [rules copy];
         self.wechattextreplace_effectiveDisplayBeforeEdit = effectiveDisplay;
@@ -229,6 +230,9 @@ __attribute__((objc_runtime_name("MMUIButton")))
         self.wechattextreplace_editPopupTitle = edit.title;
         self.wechattextreplace_editPopupSource = edit.textFields.firstObject.text ?: @"";
         self.wechattextreplace_editPopupReplacement = edit.textFields.lastObject.text ?: @"";
+        NSMutableArray<NSString *> *actions = [NSMutableArray array];
+        for (UIAlertAction *action in edit.actions) [actions addObject:action.title ?: @""];
+        self.wechattextreplace_editPopupActions = [actions copy];
     }
     NSString *prefill = @"";
     if ([presented isKindOfClass:UIAlertController.class])
@@ -251,6 +255,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
         @"edit_popup_title": self.wechattextreplace_editPopupTitle ?: @"",
         @"edit_popup_source": self.wechattextreplace_editPopupSource ?: @"",
         @"edit_popup_replacement": self.wechattextreplace_editPopupReplacement ?: @"",
+        @"edit_popup_actions": self.wechattextreplace_editPopupActions ?: @[],
         @"presented_class": presented ? NSStringFromClass(presented.class) : @"",
         @"presented_title": presented.title ?: @"", @"prefill": prefill,
         @"process_id": @(getpid()), @"mutations": self.wechattextreplace_mutations ?: @[],
@@ -295,7 +300,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
     diagnosticStatus.accessibilityIdentifier = @"WeChatTextReplaceE2EDiagnosticStatus";
     self.wechattextreplace_diagnosticStatus = diagnosticStatus;
     if ([self.wechattextreplace_case hasPrefix:@"diagnostic_"]) [controller.view addSubview:diagnosticStatus];
-    if ([self.wechattextreplace_case isEqual:@"replaced_rule_edit"]) {
+    if ([self.wechattextreplace_case hasPrefix:@"replaced_rule_"]) {
         UILabel *effective = [[UILabel alloc] initWithFrame:CGRectMake(24, 390, self.window.bounds.size.width - 48, 40)];
         effective.accessibilityIdentifier = @"WeChatTextReplaceE2EEffectiveDisplay";
         self.wechattextreplace_effectiveDisplayStatus = effective;
@@ -475,7 +480,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:NSBundle.mainBundle.bundleIdentifier];
     WeChatTextReplaceStore *store = [WeChatTextReplaceStore wechattextreplace_sharedStore];
     NSString *mode = NSProcessInfo.processInfo.environment[@"WECHATTEXTREPLACE_E2E_CASE"];
-    NSArray *seedRules = [mode isEqual:@"replaced_rule_edit"]
+    NSArray *seedRules = [mode hasPrefix:@"replaced_rule_"]
         ? @[@{@"source": WeChatTextReplaceE2EOriginal, @"replacement": @"B"}] : @[];
     [store wechattextreplace_saveRules:seedRules];
     [store wechattextreplace_setQuickAddEnabled:NO];

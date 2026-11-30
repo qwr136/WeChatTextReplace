@@ -74,7 +74,7 @@ def generate(root, destination):
     document = dict(archiveVersion='1', classes={}, objectVersion='56', objects=objects, rootObject=project_id)
     (project / 'project.pbxproj').write_text('// !$*UTF8*$!\n' + serialize(document) + '\n')
     info = dict(CFBundleIdentifier=BUNDLE, CFBundleExecutable=HOST, CFBundleName=HOST,
-        CFBundlePackageType='APPL', CFBundleVersion='1', CFBundleShortVersionString='0.85',
+        CFBundlePackageType='APPL', CFBundleVersion='1', CFBundleShortVersionString='0.86',
         LSRequiresIPhoneOS=True, UILaunchScreen={},
         UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,
             UISceneConfigurations={'UIWindowSceneSessionRoleApplication': [dict(

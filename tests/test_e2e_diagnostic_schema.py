@@ -44,7 +44,7 @@ def reports(modes):
                     if mode == 'drift':
                         events += ['candidate_revalidated phase=began drift=1',
                                    'candidate_revalidated phase=present drift=1']
-                stages += ['0.000 85#%d %s' % (index, event) for event in events]
+                stages += ['0.000 86#%d %s' % (index, event) for event in events]
             if mode == 'drift' or mode.startswith('late_'):
                 control = mode == 'late_control'
                 mutations.append(dict(press_index=index, delay_seconds=0.125,
@@ -69,38 +69,44 @@ def reports(modes):
                       'diagnostic_reenabled', 'role_button'):
             for index in range(1, count + 1):
                 if mode in ('diagnostic_reenabled', 'role_button'):
-                    stages += ['0.000 85#%d %s' % (index, event) for event in
+                    stages += ['0.000 86#%d %s' % (index, event) for event in
                                ('gesture_began', 'popup_present_requested', 'lifecycle_reset')]
-                stages += ['0.000 85#%d candidate_revalidated phase=%s' % (index, phase)
+                stages += ['0.000 86#%d candidate_revalidated phase=%s' % (index, phase)
                            for phase in ('began', 'present')]
                 if mode == 'role_button':
-                    stages += ['0.000 85#%d candidate_role kind=3' % index,
-                               '0.000 85#%d role_probe kind=3 root=role_label touch=UIButton attempt=1 first=matched b=UIButton t=UILabel read=1 barrier=nil' % index]
+                    stages += ['0.000 86#%d candidate_role kind=3' % index,
+                               '0.000 86#%d role_probe kind=3 root=role_label touch=UIButton attempt=1 first=matched b=UIButton t=UILabel read=1 barrier=nil' % index]
         if mode == 'role_button':
-            stages += ['0.000 85#100 %s' % event for event in
+            stages += ['0.000 86#100 %s' % event for event in
                        ('touch_text_candidate', 'lifecycle_terminal state=failed', 'lifecycle_reset')]
         if mode == 'role_wrapped_button':
-            stages += ['0.000 85#1 %s' % event for event in (
+            stages += ['0.000 86#1 %s' % event for event in (
                 'gesture_began', 'popup_present_requested', 'lifecycle_reset', 'candidate_role kind=4 owner=MMUIButton',
                 *('candidate_revalidated phase=%s root=UITableViewCellConte hit=UITableViewCellConte drift=0' % phase
                   for phase in ('should_begin', 'began', 'present')))]
-            stages += ['0.000 85#100 %s' % event for event in (
+            stages += ['0.000 86#100 %s' % event for event in (
                 'touch_text_candidate', 'candidate_role kind=4 owner=MMUIButton',
                 'lifecycle_terminal state=failed', 'lifecycle_reset')]
         if mode == 'replaced_rule_edit':
-            stages = ['0.000 85#1 %s' % event for event in (
+            stages = ['0.000 86#1 %s' % event for event in (
+                'touch_text_candidate', 'candidate_role kind=0', 'gesture_began',
+                'candidate_revalidated phase=began', 'candidate_revalidated phase=present',
+                'popup_present_requested', 'lifecycle_reset')]
+        if mode == 'replaced_rule_restore':
+            stages = ['0.000 86#1 %s' % event for event in (
                 'touch_text_candidate', 'candidate_role kind=0', 'gesture_began',
                 'candidate_revalidated phase=began', 'candidate_revalidated phase=present',
                 'popup_present_requested', 'lifecycle_reset')]
         data[mode] = dict(role4_short_touch=dict(view_class='UITableViewCellContentView', phase=3, process_id=100, trace_id=100),
             rules=[dict(source='WeChatTextReplace 原词预填验证', replacement='C')] if mode == 'replaced_rule_edit' else [],
-            rules_before_edit=[dict(source='WeChatTextReplace 原词预填验证', replacement='B')] if mode == 'replaced_rule_edit' else [],
-            effective_display_before_edit='B' if mode == 'replaced_rule_edit' else '',
+            rules_before_edit=[dict(source='WeChatTextReplace 原词预填验证', replacement='B')] if mode in ('replaced_rule_edit', 'replaced_rule_restore') else [],
+            effective_display_before_edit='B' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
             rule_count=1 if mode == 'replaced_rule_edit' else 0,
-            effective_display='C' if mode == 'replaced_rule_edit' else '',
-            edit_popup_title='编辑已有词句规则' if mode == 'replaced_rule_edit' else '',
-            edit_popup_source='WeChatTextReplace 原词预填验证' if mode == 'replaced_rule_edit' else '',
-            edit_popup_replacement='B' if mode == 'replaced_rule_edit' else '',
+            effective_display='C' if mode == 'replaced_rule_edit' else ('WeChatTextReplace 原词预填验证' if mode == 'replaced_rule_restore' else ''),
+            edit_popup_title='编辑已有词句规则' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
+            edit_popup_source='WeChatTextReplace 原词预填验证' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
+            edit_popup_replacement='B' if mode in ('replaced_rule_edit', 'replaced_rule_restore') else '',
+            edit_popup_actions=['取消', '恢复原文', '保存'] if mode in ('replaced_rule_edit', 'replaced_rule_restore') else [],
             diagnostic_stages=stages, mutations=mutations, process_id=100, release_events=release,
             case=mode, source='WeChatTextReplace 原词预填验证', scene_id='scene-test', main_thread=True,
             key_window=True, enabled=mode not in ('disabled', 'late_disabled'),
@@ -121,7 +127,7 @@ def write_reports(output, data):
 
 
 class E2EDiagnosticSchemaTests(unittest.TestCase):
-    def test_e2e_deadline_covers_twenty_real_simulator_cases_and_cleans_timeout(self):
+    def test_e2e_deadline_covers_all_simulator_cases_and_cleans_timeout(self):
         runner = (ROOT / 'tests/e2e/WeChatTextReplaceE2ERunner.py').read_text()
         wrapper = (ROOT / 'tests/run_long_press_e2e_tests.sh').read_text()
         self.assertIn('DEADLINE = START + 900', runner)
@@ -132,7 +138,7 @@ class E2EDiagnosticSchemaTests(unittest.TestCase):
         mode_node = next(node.value for node in ast.parse(runner).body
                          if isinstance(node, ast.Assign)
                          and any(isinstance(target, ast.Name) and target.id == 'MODES' for target in node.targets))
-        self.assertEqual(len(ast.literal_eval(mode_node)), 20)
+        self.assertEqual(len(ast.literal_eval(mode_node)), 21)
 
     def test_host_comparison_flags_are_explicit_json_booleans(self):
         host = (ROOT / 'tests/e2e/WeChatTextReplaceE2EHost.m').read_text()
@@ -193,7 +199,7 @@ class E2EDiagnosticSchemaTests(unittest.TestCase):
                         check()
             data = reports(modes)
             data['drift']['diagnostic_stages'] = [line for line in data['drift']['diagnostic_stages']
-                if '85#3 popup_present_requested' not in line]
+                if '86#3 popup_present_requested' not in line]
             write_reports(output, data)
             with self.assertRaises(RuntimeError):
                 check()
