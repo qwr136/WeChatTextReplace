@@ -13,6 +13,13 @@ static NSInteger wechattextreplace_ruleIndex(NSArray<NSDictionary<NSString *, NS
     return NSNotFound;
 }
 
+static void wechattextreplace_focusReplacementField(UIAlertController *alert) {
+    UITextField *field = alert.textFields.lastObject;
+    if (field == nil || ![field becomeFirstResponder]) return;
+    UITextPosition *end = field.endOfDocument;
+    if (end != nil) field.selectedTextRange = [field textRangeFromPosition:end toPosition:end];
+}
+
 static void wechattextreplace_presentExistingRuleEditor(UIViewController *presenter,
                                                          NSDictionary<NSString *, NSString *> *expectedRule) {
     NSString *expectedSource = expectedRule[@"source"];
@@ -30,10 +37,12 @@ static void wechattextreplace_presentExistingRuleEditor(UIViewController *presen
         field.clearButtonMode = UITextFieldViewModeWhileEditing; field.autocorrectionType = UITextAutocorrectionTypeNo;
     }];
     __weak UIAlertController *weakAlert = alert;
+    __weak UIViewController *weakPresenter = presenter;
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [alert addAction:[UIAlertAction actionWithTitle:@"恢复原文" style:UIAlertActionStyleDestructive handler:^(__unused UIAlertAction *action) {
         UIAlertController *strongAlert = weakAlert;
-        if (strongAlert == nil) return;
+        UIViewController *strongPresenter = weakPresenter;
+        if (strongAlert == nil || strongPresenter == nil) return;
         WeChatTextReplaceStore *store = WeChatTextReplaceStore.wechattextreplace_sharedStore;
         NSMutableArray<NSDictionary<NSString *,NSString *> *> *updated = [store.wechattextreplace_rules mutableCopy];
         NSInteger index = wechattextreplace_ruleIndex(updated, expectedSource, expectedReplacement);
@@ -46,7 +55,7 @@ static void wechattextreplace_presentExistingRuleEditor(UIViewController *presen
             strongAlert.message = @"无法恢复原文；原规则未删除。";
             return;
         }
-        wechattextreplace_refreshVisibleLabels();
+        [strongPresenter dismissViewControllerAnimated:YES completion:^{ wechattextreplace_refreshVisibleLabels(); }];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) {
         UIAlertController *strongAlert = weakAlert;
@@ -72,7 +81,9 @@ static void wechattextreplace_presentExistingRuleEditor(UIViewController *presen
         wechattextreplace_refreshVisibleLabels();
     }]];
     wechattextreplace_markInternalView(alert.view);
-    [presenter presentViewController:alert animated:YES completion:nil];
+    [presenter presentViewController:alert animated:YES completion:^{
+        wechattextreplace_focusReplacementField(alert);
+    }];
 }
 
 @implementation WeChatTextReplaceRulesController
@@ -177,7 +188,9 @@ static void wechattextreplace_presentExistingRuleEditor(UIViewController *presen
         wechattextreplace_refreshVisibleLabels();
     }]];
     wechattextreplace_markInternalView(alert.view);
-    [presenter presentViewController:alert animated:YES completion:nil];
+    [presenter presentViewController:alert animated:YES completion:^{
+        if (originalText.length > 0) wechattextreplace_focusReplacementField(alert);
+    }];
 }
 
 - (instancetype)init {

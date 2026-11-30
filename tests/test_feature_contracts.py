@@ -73,7 +73,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         entry = (ROOT / 'Sources/WeChatTextReplaceEntry.m').read_text(encoding='utf-8')
         self.assertIn('registerControllerWithTitle:version:controller:', manager)
         self.assertIn('WeChatTextReplaceSettingsController', manager)
-        self.assertIn('wechattextreplace_version = @"0.86"', manager)
+        self.assertIn('wechattextreplace_version = @"0.87"', manager)
         self.assertIn('wechattextreplace_beginPluginManagerRegistration();', entry)
         self.assertIn('wechattextreplace_openRules', settings)
         self.assertIn('启用双击添加', settings)
@@ -216,6 +216,26 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('saveRules:@[]', restore)
         self.assertIn('wechattextreplace_refreshVisibleLabels()', restore)
 
+    def test_rule_editor_uses_native_action_dividers_and_focuses_replacement_field(self):
+        editor = EDITOR.read_text(encoding='utf-8')
+        start = editor.index('static void wechattextreplace_presentExistingRuleEditor')
+        end = editor.index('@implementation WeChatTextReplaceRulesController', start)
+        existing = editor[start:end]
+        self.assertIn('addAction:[UIAlertAction actionWithTitle:@"恢复原文" style:UIAlertActionStyleDestructive', existing)
+        self.assertIn('addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault', existing)
+        self.assertIn('addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel', existing)
+        self.assertNotIn('rightView', existing)
+        self.assertEqual(existing.count('addAction:'), 3)
+        self.assertIn('wechattextreplace_focusReplacementField(alert)', existing)
+        focus = editor[editor.index('static void wechattextreplace_focusReplacementField'):start]
+        self.assertIn('becomeFirstResponder', focus)
+        self.assertIn('field.endOfDocument', focus)
+        self.assertIn('selectedTextRange', focus)
+        tests = (ROOT / 'tests/e2e/WeChatTextReplaceLongPressE2ETests.m').read_text()
+        block = tests[tests.index('testWeChatTextReplaceLongPressOnReplacementEditsExistingRuleWithoutCascade'):tests.index('testWeChatTextReplaceLongPressEditorCanRestoreOriginalWithoutSettingsPage')]
+        self.assertNotIn('[replacement tap]', block)
+        self.assertIn('typeText:', block)
+
     def test_long_press_disabled_by_default_and_independent_from_double_tap(self):
         store = STORE.read_text(encoding='utf-8')
         settings = (ROOT / 'Sources/WeChatTextReplaceSettings.m').read_text(encoding='utf-8')
@@ -270,7 +290,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertNotIn('quickAddControl', editor)
         self.assertIn('initWithBarButtonSystemItem:UIBarButtonSystemItemAdd', editor)
         self.assertNotIn('quickAddSwitch.on =', editor)
-        self.assertIn('wechattextreplace_version = @"0.86"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
+        self.assertIn('wechattextreplace_version = @"0.87"', (ROOT / 'Sources/WeChatTextReplacePluginManager.m').read_text(encoding='utf-8'))
 
     def test_runtime_label_draw_abi_guard_is_present(self):
         source = HOOKS.read_text(encoding='utf-8')
@@ -300,7 +320,7 @@ class DisplayOnlyContracts(unittest.TestCase):
         self.assertEqual(manifest['target_type'], 'dylib')
         self.assertEqual(manifest['bundle'], 'com.tencent.wx')
         self.assertEqual(manifest['compatible_bundles'], ['com.tencent.xin'])
-        self.assertEqual(manifest['version'], '0.86')
+        self.assertEqual(manifest['version'], '0.87')
 
 
 if __name__ == '__main__':
