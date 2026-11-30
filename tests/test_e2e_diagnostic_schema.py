@@ -121,6 +121,19 @@ def write_reports(output, data):
 
 
 class E2EDiagnosticSchemaTests(unittest.TestCase):
+    def test_e2e_deadline_covers_twenty_real_simulator_cases_and_cleans_timeout(self):
+        runner = (ROOT / 'tests/e2e/WeChatTextReplaceE2ERunner.py').read_text()
+        wrapper = (ROOT / 'tests/run_long_press_e2e_tests.sh').read_text()
+        self.assertIn('DEADLINE = START + 900', runner)
+        self.assertIn('deadline_seconds\'] = 900', runner)
+        self.assertIn('except PermissionError:', runner)
+        self.assertIn('ACTIVE.terminate()', runner)
+        self.assertIn('Total 900s.', wrapper)
+        mode_node = next(node.value for node in ast.parse(runner).body
+                         if isinstance(node, ast.Assign)
+                         and any(isinstance(target, ast.Name) and target.id == 'MODES' for target in node.targets))
+        self.assertEqual(len(ast.literal_eval(mode_node)), 20)
+
     def test_host_comparison_flags_are_explicit_json_booleans(self):
         host = (ROOT / 'tests/e2e/WeChatTextReplaceE2EHost.m').read_text()
         for key in ('touch_still_original', 'hit_is_overlay', 'label_attached'):

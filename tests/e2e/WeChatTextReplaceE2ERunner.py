@@ -14,7 +14,7 @@ from WeChatTextReplaceE2EProject import BUNDLE, generate
 
 START = time.monotonic()
 START_WALL = time.time()
-DEADLINE = START + 450
+DEADLINE = START + 900
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else ROOT / 'artifacts/WeChatTextReplaceLongPressE2E'
 ACTIVE = None
@@ -35,11 +35,24 @@ def stop():
         try:
             os.killpg(ACTIVE.pid, signal.SIGKILL)
         except ProcessLookupError:
-            pass
+            return
+        except PermissionError:
+            # Some simulator-owned descendants reject group signals; stop the direct child.
+            try:
+                ACTIVE.terminate()
+            except ProcessLookupError:
+                return
+            try:
+                ACTIVE.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    ACTIVE.kill()
+                except ProcessLookupError:
+                    pass
 
 def alarm(signum, frame):
     stop()
-    raise TimeoutError('WeChatTextReplace E2E total 450-second timeout')
+    raise TimeoutError('WeChatTextReplace E2E total 900-second timeout')
 
 def run(*args, budget=None):
     global ACTIVE, COMMAND_INDEX
@@ -360,7 +373,7 @@ finally:
     if LOG:
         collect_diagnostics()
     status['seconds'] = round(time.monotonic() - START, 3)
-    status['deadline_seconds'] = 450
+    status['deadline_seconds'] = 900
     if OUT.is_dir():
         (OUT / 'WeChatTextReplaceE2E-runner.json').write_text(json.dumps(status, indent=2) + '\n')
     if platform.system() == 'Darwin':
