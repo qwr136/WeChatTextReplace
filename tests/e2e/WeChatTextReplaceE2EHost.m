@@ -235,7 +235,7 @@ __attribute__((objc_runtime_name("MMUIButton")))
         @"diagnostic_enabled": store.wechattextreplace_longPressDiagnosticEnabled ? @YES : @NO,
         @"diagnostic_transitions": self.wechattextreplace_diagnosticTransitions ?: @[],
         @"hit_view": NSStringFromClass([self.window hitTest:point withEvent:nil].class) ?: @"nil",
-        @"rules_before_edit": [dict(source: WeChatTextReplaceE2EOriginal, replacement: @"B")],
+        @"rules_before_edit": @[@{@"source": WeChatTextReplaceE2EOriginal, @"replacement": @"B"}],
         @"effective_display_before_edit": [self.wechattextreplace_case isEqual:@"replaced_rule_edit"] ? @"B" : @"",
         @"rules": rules,
         @"rule_count": @(rules.count),
