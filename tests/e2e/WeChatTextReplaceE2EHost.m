@@ -8,6 +8,50 @@
 
 static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原词预填验证";
 
+// Host-only Objective-C names match the exact hierarchy observed in WeChat.
+__attribute__((objc_runtime_name("MMUIHookView")))
+@interface WeChatTextReplaceE2EHookView : UIView @end
+@implementation WeChatTextReplaceE2EHookView @end
+
+__attribute__((objc_runtime_name("MMUIButton")))
+@interface WeChatTextReplaceE2EWrappedButton : UIButton
+@property(nonatomic, strong) UILabel *wechattextreplace_hiddenTitle;
+@end
+@implementation WeChatTextReplaceE2EWrappedButton
+- (UILabel *)titleLabel {
+    // Do not alter UIKit's native titleLabel; reading it can reset hidden.
+    return self.wechattextreplace_hiddenTitle ?: [super titleLabel];
+}
+@end
+
+@interface WeChatTextReplaceE2ERole4Window : UIWindow
+@property(nonatomic, weak) UIView *wechattextreplace_contentView;
+@property(nonatomic, copy) NSDictionary *wechattextreplace_firstContentEnd;
+@property(nonatomic) NSUInteger wechattextreplace_contentTraceID;
+@property(nonatomic, copy) void (^wechattextreplace_didEndContentTouch)(void);
+@end
+@implementation WeChatTextReplaceE2ERole4Window
+- (void)sendEvent:(UIEvent *)event {
+    [super sendEvent:event]; // Only observe the actual UIKit dispatch; never replace it.
+    if (event.type != UIEventTypeTouches || self.wechattextreplace_firstContentEnd != nil) return;
+    for (UITouch *touch in event.allTouches) {
+        if (touch.view == nil || touch.view != self.wechattextreplace_contentView) continue;
+        if (touch.phase == UITouchPhaseBegan) {
+            for (UIGestureRecognizer *gesture in self.gestureRecognizers) {
+                if ([gesture isKindOfClass:WeChatTextReplaceLongPressRecognizer.class])
+                    self.wechattextreplace_contentTraceID = ((WeChatTextReplaceLongPressRecognizer *)gesture).wechattextreplace_traceID;
+            }
+        } else if (touch.phase == UITouchPhaseEnded) {
+            self.wechattextreplace_firstContentEnd = @{
+                @"view_class": NSStringFromClass(object_getClass(touch.view)), @"phase": @(touch.phase),
+                @"trace_id": @(self.wechattextreplace_contentTraceID), @"process_id": @(getpid())};
+            if (self.wechattextreplace_didEndContentTouch) self.wechattextreplace_didEndContentTouch();
+            return;
+        }
+    }
+}
+@end
+
 // These fixtures receive actual UIKit touch delivery from XCUI, never invoke the
 // recognizer/delegate, and mutate only the view tree 120 ms after touch down.
 @interface WeChatTextReplaceE2EDriftOverlay : UIView @end
@@ -168,6 +212,8 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
     if ([presented isKindOfClass:UIAlertController.class])
         prefill = ((UIAlertController *)presented).textFields.firstObject.text ?: @"";
     CGPoint point = [self.wechattextreplace_target convertPoint:CGPointMake(CGRectGetMidX(self.wechattextreplace_target.bounds), CGRectGetMidY(self.wechattextreplace_target.bounds)) toView:self.window];
+    WeChatTextReplaceE2ERole4Window *role4Window = [self.window isKindOfClass:WeChatTextReplaceE2ERole4Window.class]
+        ? (WeChatTextReplaceE2ERole4Window *)self.window : nil;
     NSDictionary *snapshot = @{@"case": self.wechattextreplace_case, @"source": WeChatTextReplaceE2EOriginal,
         @"enabled": @(store.wechattextreplace_longPressAddEnabled), @"main_thread": @(NSThread.isMainThread),
         @"key_window": @(self.window.isKeyWindow), @"gestures": gestures,
@@ -180,6 +226,7 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
         @"process_id": @(getpid()), @"mutations": self.wechattextreplace_mutations ?: @[],
         @"release_events": self.wechattextreplace_releaseEvents ?: @[],
         @"button_action_count": @(self.wechattextreplace_buttonActionCount),
+        @"role4_short_touch": role4Window.wechattextreplace_firstContentEnd ?: @{},
         @"diagnostic_stages": self.wechattextreplace_observedStages ?: @[]};
     NSData *data = [NSJSONSerialization dataWithJSONObject:snapshot options:NSJSONWritingPrettyPrinted error:nil];
     NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
@@ -196,7 +243,9 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
     self.wechattextreplace_mutations = [NSMutableArray array];
     self.wechattextreplace_observedStages = [NSMutableArray array];
     self.wechattextreplace_releaseEvents = [NSMutableArray array];
-    self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    BOOL wrappedButton = [self.wechattextreplace_case isEqual:@"role_wrapped_button"];
+    Class windowClass = wrappedButton ? WeChatTextReplaceE2ERole4Window.class : UIWindow.class;
+    self.window = [[windowClass alloc] initWithWindowScene:(UIWindowScene *)scene];
     UIViewController *controller = [UIViewController new];
     controller.view.backgroundColor = UIColor.whiteColor;
     self.window.rootViewController = controller;
@@ -224,6 +273,40 @@ static NSString * const WeChatTextReplaceE2EOriginal = @"WeChatTextReplace 原�
         [button setTitle:@"Enable diagnostic recording" forState:UIControlStateNormal];
         [button addTarget:self action:@selector(wechattextreplace_enableDiagnostics) forControlEvents:UIControlEventTouchUpInside];
         [controller.view addSubview:button];
+    }
+    if (wrappedButton) {
+        UIView *wrapper = [[WeChatTextReplaceE2EHookView alloc] initWithFrame:target.frame];
+        WeChatTextReplaceE2EWrappedButton *button = [[WeChatTextReplaceE2EWrappedButton alloc] initWithFrame:wrapper.bounds];
+        [controller.view addSubview:wrapper];
+        [wrapper addSubview:button];
+
+        UILabel *hiddenTitle = [[UILabel alloc] initWithFrame:button.bounds];
+        hiddenTitle.text = @"Hidden system title, not the source";
+        hiddenTitle.hidden = YES;
+        button.wechattextreplace_hiddenTitle = hiddenTitle;
+        [button addSubview:hiddenTitle];
+
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        cell.frame = button.bounds;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        [button addSubview:cell];
+        [cell layoutIfNeeded];
+        UIView *content = cell.contentView;
+        content.userInteractionEnabled = YES;
+        target.frame = content.bounds;
+        [content addSubview:target];
+
+        UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(24, 390, 250, 40)];
+        status.text = @"content=pending";
+        status.accessibilityIdentifier = @"WeChatTextReplaceE2EWrappedTouchStatus";
+        [controller.view addSubview:status];
+        WeChatTextReplaceE2ERole4Window *observingWindow = (WeChatTextReplaceE2ERole4Window *)self.window;
+        observingWindow.wechattextreplace_contentView = content;
+        __weak typeof(self) weakSelf = self;
+        observingWindow.wechattextreplace_didEndContentTouch = ^{
+            status.text = @"content=ended";
+            [weakSelf wechattextreplace_snapshot];
+        };
     }
     if ([self.wechattextreplace_case isEqual:@"role_button"]) {
         [target removeFromSuperview];

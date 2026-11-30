@@ -17,7 +17,8 @@
     XCUIElement *label = [mode isEqual:@"role_button"]
         ? self.wechattextreplace_app.buttons[@"WeChatTextReplaceE2ETarget"]
         : self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2ETarget"];
-    if (![mode isEqual:@"opaque"]) XCTAssertTrue([label waitForExistenceWithTimeout:5]);
+    if (![mode isEqual:@"opaque"] && ![mode isEqual:@"role_wrapped_button"])
+        XCTAssertTrue([label waitForExistenceWithTimeout:5]);
     return label;
 }
 - (void)wechattextreplace_verifyPopup:(NSString *)mode {
@@ -184,6 +185,23 @@
         initWithPredicate:[NSPredicate predicateWithFormat:@"exists == NO"] object:alert];
     XCTAssertEqual([XCTWaiter waitForExpectations:@[dismissed] timeout:5], XCTWaiterResultCompleted);
     XCTAssertEqualObjects(count.label, @"actions=1");
+}
+- (void)testWeChatTextReplaceWrappedButtonCellLabelRolePrefills {
+    [self wechattextreplace_launch:@"role_wrapped_button"];
+    XCUIElement *ready = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EReady"];
+    XCUIElement *status = self.wechattextreplace_app.staticTexts[@"WeChatTextReplaceE2EWrappedTouchStatus"];
+    XCTAssertEqualObjects(status.label, @"content=pending");
+    // UIKit button accessibility may group descendants. Hit the actual cell
+    // content center (140pt below the ready label), not a button AX action.
+    XCUICoordinate *cell = [[ready coordinateWithNormalizedOffset:CGVectorMake(0.5, 0.5)]
+        coordinateWithOffset:CGVectorMake(0.0, 140.0)];
+    [cell tap];
+    XCTNSPredicateExpectation *ended = [[XCTNSPredicateExpectation alloc]
+        initWithPredicate:[NSPredicate predicateWithFormat:@"label == 'content=ended'"] object:status];
+    XCTAssertEqual([XCTWaiter waitForExpectations:@[ended] timeout:3], XCTWaiterResultCompleted);
+    [self wechattextreplace_assertNoPopup];
+    [cell pressForDuration:0.60];
+    [self wechattextreplace_assertProductionPopup];
 }
 - (void)tearDown {
     if (self.wechattextreplace_app) {

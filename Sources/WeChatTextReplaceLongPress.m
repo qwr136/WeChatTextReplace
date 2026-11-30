@@ -55,7 +55,8 @@ static NSString *wechattextreplace_longPressClassCode(id object) {
 @property (nonatomic, weak) UIView *wechattextreplace_owner;
 @property (nonatomic, weak) NSObject *wechattextreplace_identity;
 @property (nonatomic, weak) UIView *wechattextreplace_titleHost;
-@property (nonatomic) NSUInteger wechattextreplace_kind; // 1 navigation title, 2 member name
+@property (nonatomic, weak) UIView *wechattextreplace_scopeRoot;
+@property (nonatomic) NSUInteger wechattextreplace_kind; // 1 navigation, 2 member, 3 system button, 4 wrapped cell label
 @end
 @implementation WeChatTextReplaceLabelRole @end
 
@@ -87,7 +88,7 @@ static NSString *wechattextreplace_longPressClassCode(id object) {
 
 static void wechattextreplace_traceEventEnabled(NSUInteger traceID, NSString *event) {
     if (!wechattextreplace_diagnosticsEnabled() || traceID == 0 || event.length == 0) return;
-    NSString *stage = [NSString stringWithFormat:@"83#%lu %@", (unsigned long)traceID, event];
+    NSString *stage = [NSString stringWithFormat:@"84#%lu %@", (unsigned long)traceID, event];
     if (stage.length > 224) stage = [stage substringToIndex:224];
     [[WeChatTextReplaceStore wechattextreplace_sharedStore] wechattextreplace_recordLongPressDiagnosticStage:stage];
 }
@@ -318,7 +319,8 @@ static WeChatTextReplaceLabelRole *wechattextreplace_buttonProbeReject(WeChatTex
     return nil;
 }
 
-static WeChatTextReplaceLabelRole *wechattextreplace_buttonTitleRoleWithProbe(UIView *view, CGPoint point, WeChatTextReplaceButtonProbe *probe) {
+static WeChatTextReplaceLabelRole *wechattextreplace_inspectButtonTitle(UIView *view, CGPoint point, WeChatTextReplaceButtonProbe *probe,
+                                                                      UIButton **hiddenOwner, UILabel **hiddenTitle) {
     // Keep the original short-circuit order. Capture only values already evaluated.
     probe.wechattextreplace_attempted = YES;
     if (wechattextreplace_longPressExcludedResponderChain(view)) return wechattextreplace_buttonProbeReject(probe, @"chat_context");
@@ -352,8 +354,13 @@ static WeChatTextReplaceLabelRole *wechattextreplace_buttonTitleRoleWithProbe(UI
     if (![label isKindOfClass:UILabel.class]) return wechattextreplace_buttonProbeReject(probe, @"title_not_label");
     if (![label isDescendantOfView:button]) return wechattextreplace_buttonProbeReject(probe, @"title_not_descendant");
     NSString *pointFailure = nil;
-    if (!wechattextreplace_rolePointContainsWithReason(label, point, button.window, &pointFailure))
+    if (!wechattextreplace_rolePointContainsWithReason(label, point, button.window, &pointFailure)) {
+        if ([pointFailure isEqualToString:@"title_hidden"]) {
+            if (hiddenOwner != NULL) *hiddenOwner = button;
+            if (hiddenTitle != NULL) *hiddenTitle = label;
+        }
         return wechattextreplace_buttonProbeReject(probe, pointFailure);
+    }
     NSString *expected = button.currentAttributedTitle != nil ? button.currentAttributedTitle.string : button.currentTitle;
     NSString *visible = label.attributedText != nil ? label.attributedText.string : label.text;
     if (expected.length == 0) return wechattextreplace_buttonProbeReject(probe, @"current_title_empty");
@@ -367,24 +374,85 @@ static WeChatTextReplaceLabelRole *wechattextreplace_buttonTitleRoleWithProbe(UI
     return role;
 }
 
+static WeChatTextReplaceLabelRole *wechattextreplace_buttonTitleRoleWithProbe(UIView *view, CGPoint point, WeChatTextReplaceButtonProbe *probe) {
+    return wechattextreplace_inspectButtonTitle(view, point, probe, NULL, NULL);
+}
+
 static __attribute__((unused)) WeChatTextReplaceLabelRole *wechattextreplace_buttonTitleRole(UIView *view, CGPoint point) {
     return wechattextreplace_buttonTitleRoleWithProbe(view, point, nil);
 }
 
-static WeChatTextReplaceLabelRole *wechattextreplace_roleAtPointWithProbe(UIView *view, CGPoint point, WeChatTextReplaceButtonProbe *probe) {
+static WeChatTextReplaceLabelRole *wechattextreplace_inspectRoleAtPoint(UIView *view, CGPoint point, WeChatTextReplaceButtonProbe *probe,
+                                                                       UIButton **hiddenOwner, UILabel **hiddenTitle) {
     return wechattextreplace_navigationRole(view, point) ?: wechattextreplace_memberRole(view, point)
-        ?: wechattextreplace_buttonTitleRoleWithProbe(view, point, probe);
+        ?: wechattextreplace_inspectButtonTitle(view, point, probe, hiddenOwner, hiddenTitle);
+}
+
+static __attribute__((unused)) WeChatTextReplaceLabelRole *wechattextreplace_roleAtPointWithProbe(UIView *view, CGPoint point, WeChatTextReplaceButtonProbe *probe) {
+    return wechattextreplace_inspectRoleAtPoint(view, point, probe, NULL, NULL);
 }
 
 static WeChatTextReplaceLabelRole *wechattextreplace_roleAtPoint(UIView *view, CGPoint point) {
     return wechattextreplace_roleAtPointWithProbe(view, point, nil);
 }
 
+// #83/50 and #83/51: exact wrapper, UIButton subclass, hidden title,
+// a different UILabel from the ordinary search inside the touched cell content.
+// These names describe the observed topology, not a blanket control exemption.
+static WeChatTextReplaceLabelRole *wechattextreplace_wrappedCellLabelRole(UIView *root, UILabel *label, UIView *owner,
+                                                                        UILabel *observedHiddenTitle, CGPoint point) {
+    Class buttonClass = NSClassFromString(@"MMUIButton");
+    Class wrapperClass = NSClassFromString(@"MMUIHookView");
+    if (buttonClass == Nil || wrapperClass == Nil || object_getClass(owner) != buttonClass ||
+        class_getSuperclass(buttonClass) != UIButton.class || object_getClass(label) != UILabel.class) return nil;
+    UIButton *button = (UIButton *)owner;
+    UIView *wrapper = button.superview;
+    UIWindow *window = root.window;
+    if (window == nil || object_getClass(wrapper) != wrapperClass || button.window != window ||
+        !button.enabled || button.hidden || button.alpha < 0.01 || ![root isDescendantOfView:button] || root == button ||
+        ![label isDescendantOfView:root] || !CGRectContainsPoint(root.bounds, [root convertPoint:point fromView:window]) ||
+        !CGRectContainsPoint(button.bounds, [button convertPoint:point fromView:window]) ||
+        !wechattextreplace_rolePointContains(label, point, window) || wechattextreplace_isInternalView(label) ||
+        wechattextreplace_longPressExcludedResponderChain(label) || wechattextreplace_longPressExcludedResponderChain(root)) return nil;
+
+    // Match the public contentView object itself, including themed views that
+    // reparent it without changing the owning cell. Never search a second cell.
+    UITableViewCell *cell = nil;
+    for (UIView *ancestor = root.superview; ancestor != nil && ancestor != window; ancestor = ancestor.superview) {
+        if ([ancestor isKindOfClass:UINavigationBar.class] || [ancestor isKindOfClass:UITabBar.class] ||
+            [ancestor isKindOfClass:UITextField.class] || [ancestor isKindOfClass:UITextView.class]) return nil;
+        if (cell == nil && [ancestor isKindOfClass:UITableViewCell.class]) cell = (UITableViewCell *)ancestor;
+    }
+    if (cell == nil || cell.contentView != root || cell.window != window) return nil;
+    UILabel *hiddenTitle = observedHiddenTitle ?: button.titleLabel;
+    if (![hiddenTitle isKindOfClass:UILabel.class] || !hiddenTitle.hidden || hiddenTitle == label ||
+        hiddenTitle.window != window || ![hiddenTitle isDescendantOfView:button]) return nil;
+
+    WeChatTextReplaceLabelRole *role = [WeChatTextReplaceLabelRole new];
+    role.wechattextreplace_kind = 4;
+    role.wechattextreplace_label = label;
+    role.wechattextreplace_owner = button;
+    role.wechattextreplace_identity = hiddenTitle;
+    role.wechattextreplace_titleHost = wrapper;
+    role.wechattextreplace_scopeRoot = root;
+    return role;
+}
+
+static BOOL wechattextreplace_roleCancelsNativeTap(NSUInteger kind) {
+    return kind == 3 || kind == 4;
+}
+
 static BOOL wechattextreplace_roleAllowsChatContext(WeChatTextReplaceLabelRole *role) {
     return role.wechattextreplace_kind == 1 || role.wechattextreplace_kind == 2;
 }
 
-static BOOL wechattextreplace_roleAllowsControl(WeChatTextReplaceLabelRole *role, UIView *control) {
+static BOOL wechattextreplace_roleAllowsControl(WeChatTextReplaceLabelRole *role, UIView *control, UIView *subject) {
+    if (role.wechattextreplace_kind == 4) {
+        UIView *root = role.wechattextreplace_scopeRoot;
+        return control == role.wechattextreplace_owner && root != nil && role.wechattextreplace_identity != nil &&
+            [control isKindOfClass:UIButton.class] && ((UIButton *)control).enabled &&
+            (subject == root || [subject isDescendantOfView:root]);
+    }
     if (role.wechattextreplace_kind == 3) return control == role.wechattextreplace_owner &&
         [control isKindOfClass:UIButton.class] && ((UIButton *)control).enabled &&
         ((UIButton *)control).titleLabel == role.wechattextreplace_label;
@@ -401,7 +469,7 @@ static BOOL wechattextreplace_longPressViewIsVisibleAtPoint(UIView *view, CGPoin
         if (ancestor.hidden) gate = @"hidden";
         else if (ancestor.alpha < 0.01) gate = @"low_alpha";
         else if (wechattextreplace_isInternalView(ancestor)) gate = @"internal";
-        else if ([ancestor isKindOfClass:UIControl.class] && !wechattextreplace_roleAllowsControl(audit.wechattextreplace_role, ancestor)) gate = @"control";
+        else if ([ancestor isKindOfClass:UIControl.class] && !wechattextreplace_roleAllowsControl(audit.wechattextreplace_role, ancestor, view)) gate = @"control";
         else if ([ancestor isKindOfClass:UITextView.class]) gate = @"text_view";
         if (gate != nil) {
             audit.wechattextreplace_gate = gate;
@@ -515,6 +583,19 @@ static __attribute__((unused)) UILabel *wechattextreplace_findTextLabelInView(UI
     return wechattextreplace_findTextLabelInViewAudited(view, windowPoint, nil);
 }
 
+static BOOL wechattextreplace_labelChildrenAreClear(UILabel *label, CGPoint point, WeChatTextReplaceHitAudit *audit) {
+    NSUInteger budget = 512;
+    for (UIView *front in label.subviews.reverseObjectEnumerator) {
+        BOOL blocked = NO;
+        UILabel *child = wechattextreplace_findTextLabelInViewWithState(front, point, 0, &budget, &blocked, audit);
+        if (child != nil || blocked) {
+            if (child != nil) wechattextreplace_noteHit(audit, @"child_label", child, point, YES);
+            return NO;
+        }
+    }
+    return YES;
+}
+
 static UIViewController *wechattextreplace_visibleControllerFrom(UIViewController *controller, UIWindow *window) {
     for (NSUInteger depth = 0; controller != nil && depth < 32; depth += 1) {
         if ([controller isKindOfClass:UINavigationController.class]) {
@@ -564,7 +645,12 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
     UILabel *label = candidate.wechattextreplace_label;
     UIView *root = candidate.wechattextreplace_root;
     UIWindow *window = candidate.wechattextreplace_window;
-    WeChatTextReplaceLabelRole *role = candidate.wechattextreplace_roleKind != 0 ? wechattextreplace_roleAtPoint(label, point) : nil;
+    WeChatTextReplaceLabelRole *role = nil;
+    if (candidate.wechattextreplace_roleKind == 4) {
+        role = wechattextreplace_wrappedCellLabelRole(root, label, candidate.wechattextreplace_roleOwner, nil, point);
+    } else if (candidate.wechattextreplace_roleKind != 0) {
+        role = wechattextreplace_roleAtPoint(label, point);
+    }
     NSString *reason = nil;
     if (candidate == nil || traceID == 0 || recognizer.wechattextreplace_candidate != candidate ||
         recognizer.wechattextreplace_traceID != traceID) reason = @"stale_trace";
@@ -597,25 +683,18 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
     WeChatTextReplaceHitAudit *audit = [WeChatTextReplaceHitAudit new];
     audit.wechattextreplace_role = role;
     BOOL roleHit = wechattextreplace_roleAllowsChatContext(role) && (hit == role.wechattextreplace_owner || [hit isDescendantOfView:role.wechattextreplace_owner]);
-    if (hit == nil || (!roleHit && wechattextreplace_longPressExcludedResponderChain(hit)) ||
+    BOOL leftBoundCell = candidate.wechattextreplace_roleKind == 4 && hit != root && ![hit isDescendantOfView:root];
+    if (hit == nil || leftBoundCell || (!roleHit && wechattextreplace_longPressExcludedResponderChain(hit)) ||
         !wechattextreplace_longPressViewIsVisibleAtPoint(hit, point, audit)) {
         wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_reject phase=%@ reason=hit_context c=%@",
             phase, wechattextreplace_longPressClassCode(hit)]);
         return nil;
     }
-    // UILabel may itself gain children during the hold. Those paint over its text
-    // and are not covered by the ancestor-sibling audit; never select their labels.
-    NSUInteger childBudget = 512;
-    for (UIView *front in label.subviews.reverseObjectEnumerator) {
-        BOOL childBlocked = NO;
-        UILabel *childLabel = wechattextreplace_findTextLabelInViewWithState(front, point, 0,
-            &childBudget, &childBlocked, audit);
-        if (childLabel != nil || childBlocked) {
-            if (childLabel != nil) wechattextreplace_noteHit(audit, @"child_label", childLabel, point, YES);
-            wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_reject phase=%@ child_cover %@",
-                phase, wechattextreplace_hitSummary(audit)]);
-            return nil;
-        }
+    // Label children paint above the text. Never select their labels instead.
+    if (!wechattextreplace_labelChildrenAreClear(label, point, audit)) {
+        wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"candidate_reject phase=%@ child_cover %@",
+            phase, wechattextreplace_hitSummary(audit)]);
+        return nil;
     }
     // Starting at the original label still runs ancestor clipping/controls/chat and
     // foreground-sibling checks to the window. It cannot select a different label.
@@ -637,7 +716,7 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
     WeChatTextReplaceLongPressRecognizer *tracing = wechattextreplace_tracingRecognizer(gestureRecognizer);
     WeChatTextReplaceLongPressCandidate *candidate = tracing.wechattextreplace_candidate;
-    if (candidate.wechattextreplace_roleKind != 3) return YES;
+    if (!wechattextreplace_roleCancelsNativeTap(candidate.wechattextreplace_roleKind)) return YES;
     UIWindow *window = candidate.wechattextreplace_window;
     UIViewController *presenter = candidate.wechattextreplace_presenter;
     if (![NSThread isMainThread] || !gestureRecognizer.enabled ||
@@ -675,9 +754,11 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
     }
     CGPoint point = [touch locationInView:touch.window];
     WeChatTextReplaceButtonProbe *probe = wechattextreplace_diagnosticsEnabled() ? [WeChatTextReplaceButtonProbe new] : nil;
-    WeChatTextReplaceLabelRole *role = wechattextreplace_roleAtPointWithProbe(touch.view, point, probe);
+    UIButton *hiddenOwner = nil;
+    UILabel *hiddenTitle = nil;
+    WeChatTextReplaceLabelRole *role = wechattextreplace_inspectRoleAtPoint(touch.view, point, probe, &hiddenOwner, &hiddenTitle);
     wechattextreplace_traceEvent(traceID, wechattextreplace_roleProbeSummary(touch.view, role, probe));
-    if (([touch.view isKindOfClass:UIControl.class] && !wechattextreplace_roleAllowsControl(role, touch.view)) ||
+    if (([touch.view isKindOfClass:UIControl.class] && !wechattextreplace_roleAllowsControl(role, touch.view, touch.view)) ||
         [touch.view isKindOfClass:UITextField.class] || [touch.view isKindOfClass:UITextView.class]) {
         wechattextreplace_traceEvent(traceID, [NSString stringWithFormat:@"filter_control_%@", wechattextreplace_longPressClassCode(touch.view)]);
         return NO;
@@ -690,6 +771,23 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
     audit.wechattextreplace_role = role;
     UILabel *label = role != nil ? wechattextreplace_findTextLabelInViewAudited(role.wechattextreplace_label, point, audit)
         : wechattextreplace_findTextLabelInViewAudited(touch.view, point, audit);
+    if (label == nil && role == nil && hiddenOwner != nil && hiddenTitle != nil &&
+        audit.wechattextreplace_view == hiddenOwner && audit.wechattextreplace_decisive &&
+        audit.wechattextreplace_coversPoint && !audit.wechattextreplace_frontSibling &&
+        [audit.wechattextreplace_reason isEqualToString:@"ancestor_hidden_control_internal"] &&
+        [audit.wechattextreplace_gate isEqualToString:@"control"]) {
+        UIView *subject = audit.wechattextreplace_visibilitySubject;
+        WeChatTextReplaceLabelRole *wrapped = wechattextreplace_wrappedCellLabelRole(touch.view, (UILabel *)subject,
+                                                                                   hiddenOwner, hiddenTitle, point);
+        if (wrapped != nil) {
+            // Recheck precisely the blocked object, not a search of the button subtree.
+            audit = [WeChatTextReplaceHitAudit new];
+            audit.wechattextreplace_role = wrapped;
+            label = wechattextreplace_findTextLabelInViewAudited(wrapped.wechattextreplace_label, point, audit);
+            if (label != nil && !wechattextreplace_labelChildrenAreClear(label, point, audit)) label = nil;
+            if (label != nil) role = wrapped;
+        }
+    }
     if (label == nil) {
         wechattextreplace_traceEvent(traceID, [@"reject " stringByAppendingString:wechattextreplace_hitSummary(audit)]);
         if ([audit.wechattextreplace_reason isEqualToString:@"ancestor_hidden_control_internal"] && audit.wechattextreplace_gate != nil)
@@ -702,10 +800,10 @@ static UILabel *wechattextreplace_revalidateCandidate(WeChatTextReplaceLongPress
     if (tracing.wechattextreplace_candidate == nil) {
         // Only a recognized button-title hold cancels its native tap; short taps
         // still fail recognition and retain the original button action.
-        tracing.cancelsTouchesInView = role.wechattextreplace_kind == 3;
+        tracing.cancelsTouchesInView = wechattextreplace_roleCancelsNativeTap(role.wechattextreplace_kind);
         WeChatTextReplaceLongPressCandidate *candidate = [WeChatTextReplaceLongPressCandidate new];
         candidate.wechattextreplace_label = label;
-        candidate.wechattextreplace_root = role != nil ? role.wechattextreplace_owner : touch.view;
+        candidate.wechattextreplace_root = role.wechattextreplace_scopeRoot ?: (role != nil ? role.wechattextreplace_owner : touch.view);
         candidate.wechattextreplace_labelParent = label.superview;
         candidate.wechattextreplace_rootParent = candidate.wechattextreplace_root.superview;
         candidate.wechattextreplace_roleKind = role.wechattextreplace_kind;

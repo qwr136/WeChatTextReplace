@@ -23,7 +23,8 @@ UDID = None
 COMMAND_INDEX = 0
 MODES = ('plain', 'empty_image', 'short_tap', 'opaque', 'disabled', 'drift',
          'late_text', 'late_remove', 'late_black', 'late_control', 'late_disabled', 'release_boundary',
-         'role_nav', 'role_member', 'role_body', 'diagnostic_off', 'diagnostic_reenabled', 'role_button')
+         'role_nav', 'role_member', 'role_body', 'diagnostic_off', 'diagnostic_reenabled', 'role_button',
+         'role_wrapped_button')
 TEST_COUNT = len(MODES)
 
 def remaining():
@@ -137,7 +138,7 @@ def verify_trace_closure():
             raise RuntimeError('Diagnostic-enabled scenarios require recorded production events: ' + mode)
         groups = {}
         for line in report['diagnostic_stages']:
-            match = re.search(r'83#([1-9][0-9]*) (.*)', line)
+            match = re.search(r'84#([1-9][0-9]*) (.*)', line)
             if match:
                 groups.setdefault(match[1], []).append(match[2])
         candidates = {key: lines for key, lines in groups.items() if 'touch_text_candidate' in lines}
@@ -154,7 +155,7 @@ def verify_trace_closure():
                 if not all('maxDistance=0.00' in line for line in begins):
                     raise RuntimeError('New short-tap movement baseline was not reset')
         elif mode in ('plain', 'empty_image', 'drift', 'release_boundary', 'role_nav', 'role_member',
-                      'diagnostic_reenabled', 'role_button'):
+                      'diagnostic_reenabled', 'role_button', 'role_wrapped_button'):
             successes = {key: lines for key, lines in candidates.items()
                          if all(event in lines for event in ('touch_text_candidate', 'gesture_began', 'popup_present_requested'))
                          and any('lifecycle_' in line for line in lines)}
@@ -173,9 +174,29 @@ def verify_trace_closure():
                              and any('lifecycle_reset' in line for line in lines)]
                 if not short_ids:
                     raise RuntimeError('The native button tap requires a distinct failed/reset trace before its hold')
-            if mode in ('role_nav', 'role_member', 'role_button'):
-                kind = {'role_nav': '1', 'role_member': '2', 'role_button': '3'}[mode]
-                if not all(any('candidate_role kind=' + kind in line for line in lines) for lines in successes.values()):
+            if mode == 'role_wrapped_button':
+                short = report.get('role4_short_touch')
+                if (type(short) is not dict or short.get('view_class') != 'UITableViewCellContentView'
+                        or type(short.get('phase')) is not int or short['phase'] != 3
+                        or type(short.get('process_id')) is not int or short['process_id'] != report['process_id']
+                        or type(short.get('trace_id')) is not int or short['trace_id'] <= 0):
+                    raise RuntimeError('Wrapped button short tap must actually end on the real cell content view')
+                short_id = str(short['trace_id'])
+                short_lines = candidates.get(short_id, [])
+                if (set(candidates) != set(successes) | {short_id} or short_id in successes
+                        or not any(line.startswith('lifecycle_terminal ') and 'state=failed' in line for line in short_lines)
+                        or not any(line.startswith('lifecycle_reset') for line in short_lines)
+                        or 'gesture_began' in short_lines or 'popup_present_requested' in short_lines):
+                    raise RuntimeError('Wrapped button short tap must close as a separate failed/reset trace')
+                for lines in successes.values():
+                    if not all(any(re.fullmatch(r'candidate_revalidated phase=' + phase +
+                                               r' root=UITableViewCellConte hit=UITableViewCellConte drift=0', line)
+                                   for line in lines) for phase in ('should_begin', 'began', 'present')):
+                        raise RuntimeError('Wrapped button must revalidate the real touch root on the same trace')
+            if mode in ('role_nav', 'role_member', 'role_button', 'role_wrapped_button'):
+                kind = {'role_nav': '1', 'role_member': '2', 'role_button': '3', 'role_wrapped_button': '4'}[mode]
+                if not all(any(re.match(r'candidate_role kind=' + kind + r'(?: |$)', line) for line in lines)
+                           for lines in successes.values()):
                     raise RuntimeError('Successful role candidate lacks its exact kind under the same trace ID: ' + mode)
             for key, lines in successes.items():
                 if not all(any('candidate_revalidated' in line and 'phase=' + phase in line for line in lines)
